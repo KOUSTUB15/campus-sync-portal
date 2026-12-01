@@ -56,7 +56,12 @@ export function StoreProvider({ portalRole, children }) {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem(THEME_KEY, theme);
-  }, [theme]);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      const portalColors = { master: '#0f4c81', college: '#243b53', teacher: '#1b5e54', student: '#2c5282' };
+      meta.setAttribute('content', theme === 'dark' ? '#141414' : (portalColors[portalRole] || '#0f4c81'));
+    }
+  }, [theme, portalRole]);
 
   const toggleTheme = () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
 

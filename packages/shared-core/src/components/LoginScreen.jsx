@@ -3,6 +3,7 @@ import { Lock, Mail, KeyRound, ArrowRight, Sun, Moon, ExternalLink, Cloud, Shiel
 import { useCampusStore } from '../StoreContext.jsx';
 import { PORTAL_CONFIG, getPortalUrl } from '../portalUrls.js';
 import { GitHubSyncModal } from './GitHubSyncModal.jsx';
+import { InstallAppButton, MobileInstallBanner } from './InstallAppModal.jsx';
 import { DoubleConfirmResetModal } from './UI.jsx';
 
 export function LoginScreen({ portalId, heading, tagline }) {
@@ -100,9 +101,11 @@ export function LoginScreen({ portalId, heading, tagline }) {
   return (
     <div className="login-shell">
       <div className="login-card">
+        <MobileInstallBanner portalId={portalId} />
         <div className="row" style={{ justifyContent: 'space-between', marginBottom: 18 }}>
           <span className="badge">{PORTAL_CONFIG[portalId]?.title}</span>
           <div className="row" style={{ gap: 6 }}>
+            <InstallAppButton portalId={portalId} compact />
             <button type="button" className="btn btn-sm" onClick={() => setSyncOpen(true)} title="Connect GitHub Sync">
               <Cloud size={14} color={ghConfig.gistId ? 'var(--success)' : 'var(--accent)'} />
               <span>{ghConfig.gistId ? 'Synced' : 'Sync'}</span>

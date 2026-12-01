@@ -4,6 +4,7 @@ import { useCampusStore } from '../StoreContext.jsx';
 import { PORTAL_CONFIG, getPortalUrl } from '../portalUrls.js';
 import { Modal, EmptyState } from './UI.jsx';
 import { GitHubSyncModal } from './GitHubSyncModal.jsx';
+import { InstallAppButton } from './InstallAppModal.jsx';
 
 export function AppShell({ portalId, roleBadge, icon: BrandIcon, navGroups, activeTab, onTabChange, children }) {
   const { db, theme, toggleTheme, currentUser, logout, syncMeta, ghConfig } = useCampusStore();
@@ -83,6 +84,7 @@ export function AppShell({ portalId, roleBadge, icon: BrandIcon, navGroups, acti
           </div>
 
           <div className="topbar-right">
+            <InstallAppButton portalId={portalId} />
             <button className="btn btn-sm" onClick={() => setSyncOpen(true)}>
               {syncMeta.state === 'syncing' ? (
                 <RefreshCw size={14} />

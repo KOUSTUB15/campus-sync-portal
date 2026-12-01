@@ -155,32 +155,32 @@ const landingHtml = `<!DOCTYPE html>
   <main>
     <div class="hero">
       <h1>Institutional Portals</h1>
-      <p>Select your portal below. Administrators start in the Master Portal to configure institution details and issue staff and student credentials.</p>
+      <p>Select your portal below. Each portal opens as an independent Android-installable app &mdash; open your portal in Chrome on Android and tap <strong>Install App</strong> to add it directly to your home screen.</p>
     </div>
     <div class="grid">
       <a class="card" href="./master/">
         <span class="num">01 &middot; Master</span>
         <h2>Master Portal</h2>
         <div class="desc">Institution settings, teachers, students, office staff directory, library catalog, circulars, and system reset.</div>
-        <div class="cta">Open Master Portal &rarr;</div>
+        <div class="cta">Open / Install Master App &rarr;</div>
       </a>
       <a class="card" href="./college/">
         <span class="num">02 &middot; Office</span>
         <h2>College Portal</h2>
         <div class="desc">Role-based workspaces for College Admin, Accountant, Peon, Clerk, and Librarian. Admissions, calendar, and certificates.</div>
-        <div class="cta">Open College Portal &rarr;</div>
+        <div class="cta">Open / Install College App &rarr;</div>
       </a>
       <a class="card" href="./teacher/">
         <span class="num">03 &middot; Academics</span>
         <h2>Teachers Portal</h2>
         <div class="desc">Dedicated HOD management (eligibility, hall tickets, timetables, leaves, startups) and subject-scoped Faculty workspace.</div>
-        <div class="cta">Open Teachers Portal &rarr;</div>
+        <div class="cta">Open / Install Teacher App &rarr;</div>
       </a>
       <a class="card" href="./student/">
         <span class="num">04 &middot; Learners</span>
         <h2>Student Portal</h2>
         <div class="desc">Semester subjects, timetable and replacements, quizzes, assignments, result entry, and project meeting attendance.</div>
-        <div class="cta">Open Student Portal &rarr;</div>
+        <div class="cta">Open / Install Student App &rarr;</div>
       </a>
     </div>
   </main>
@@ -203,4 +203,4 @@ const landingHtml = `<!DOCTYPE html>
 fs.writeFileSync(path.join(outRoot, 'index.html'), landingHtml);
 fs.writeFileSync(path.join(outRoot, '404.html'), landingHtml);
 fs.writeFileSync(path.join(outRoot, '.nojekyll'), '');
-console.log('\nAll 4 classic v4 apps built cleanly into ./dist-pages !');
+console.log('\nAll 4 Android-installable v5 apps built cleanly into ./dist-pages !');

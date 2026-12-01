@@ -605,3 +605,58 @@ tbody tr:hover td { background: var(--surface-elevated); }
   .content-wrap { padding: 16px; }
   .topbar { padding: 10px 16px; }
 }
+
+/* Classic Android / Mobile PWA Install Bar & Safe-Area Polish */
+.install-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 16px;
+  border-radius: 5px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--accent);
+}
+
+.install-banner-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.install-steps {
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13.5px;
+  color: var(--text-primary);
+}
+
+@media (max-width: 640px) {
+  body {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .topbar {
+    padding-top: calc(10px + env(safe-area-inset-top));
+  }
+  .btn {
+    min-height: 36px;
+  }
+  .btn-sm {
+    min-height: 32px;
+  }
+  .install-banner {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
