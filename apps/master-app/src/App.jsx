@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
-import { Shield, Compass, Sliders, Users, BookOpen, Cloud } from 'lucide-react';
-import { StoreProvider, useCampusStore, AppShell, LoginScreen } from '@campus/shared-core';
+import { Shield, Compass, Sliders, Users, Briefcase, Layers, BookOpen, Cloud, User } from 'lucide-react';
+import { StoreProvider, useCampusStore, AppShell, LoginScreen, ProfileSection } from '@campus/shared-core';
 import Dashboard from './pages/Dashboard.jsx';
 import InstitutionSettings from './pages/InstitutionSettings.jsx';
 import PeopleManager from './pages/PeopleManager.jsx';
+import OfficeRolesManager from './pages/OfficeRolesManager.jsx';
+import MasterAllOps from './pages/MasterAllOps.jsx';
 import LibraryMaster from './pages/LibraryMaster.jsx';
 import NoticesSync from './pages/NoticesSync.jsx';
 
@@ -16,7 +18,7 @@ function MasterWorkspace() {
       <LoginScreen
         portalId="master"
         heading="Master Portal Login"
-        tagline="Manage Institution Name, Teachers, Students, Office Workers & Library Books"
+        tagline="Full institutional control across all 4 portals, roles, people, academics & library"
       />
     );
   }
@@ -26,10 +28,18 @@ function MasterWorkspace() {
       label: 'Master Control',
       items: [
         { id: 'dashboard', label: 'Portal Hub & Overview', icon: Compass },
-        { id: 'settings', label: 'Institution & Rules', icon: Sliders },
+        { id: 'settings', label: 'Institution & Field', icon: Sliders },
         { id: 'people', label: 'Teachers, Students & Staff', icon: Users, badge: db.users.length },
+        { id: 'roles', label: 'Office Roles & Allotment', icon: Briefcase, badge: (db.officeRoles || []).length },
+        { id: 'allops', label: 'All-Portal Operations', icon: Layers },
         { id: 'library', label: 'Library Available Books', icon: BookOpen },
         { id: 'sync', label: 'Notices & GitHub Sync', icon: Cloud },
+      ],
+    },
+    {
+      label: 'Account',
+      items: [
+        { id: 'profile', label: 'My Profile', icon: User },
       ],
     },
   ];
@@ -39,8 +49,11 @@ function MasterWorkspace() {
       {tab === 'dashboard' && <Dashboard onNavigate={setTab} />}
       {tab === 'settings' && <InstitutionSettings />}
       {tab === 'people' && <PeopleManager />}
+      {tab === 'roles' && <OfficeRolesManager />}
+      {tab === 'allops' && <MasterAllOps />}
       {tab === 'library' && <LibraryMaster />}
       {tab === 'sync' && <NoticesSync />}
+      {tab === 'profile' && <ProfileSection />}
     </AppShell>
   );
 }

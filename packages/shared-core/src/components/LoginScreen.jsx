@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Lock, Mail, KeyRound, ArrowRight, Sun, Moon, ExternalLink, Cloud, ShieldCheck, RotateCcw } from 'lucide-react';
 import { useCampusStore } from '../StoreContext.jsx';
 import { PORTAL_CONFIG, getPortalUrl } from '../portalUrls.js';
+import { EDUCATION_FIELDS } from '../initialData.js';
 import { GitHubSyncModal } from './GitHubSyncModal.jsx';
 import { InstallAppButton, MobileInstallBanner } from './InstallAppModal.jsx';
 import { DoubleConfirmResetModal } from './UI.jsx';
@@ -31,6 +32,7 @@ export function LoginScreen({ portalId, heading, tagline }) {
   const [setup, setSetup] = useState({
     institutionName: '',
     institutionCode: '',
+    educationField: 'Engineering',
     academicYear: '2026-2027',
     activeSemester: '1st Sem',
     name: '',
@@ -126,7 +128,15 @@ export function LoginScreen({ portalId, heading, tagline }) {
             </div>
             <div className="field">
               <label>Institution Name</label>
-              <input className="input" placeholder="e.g. Maratha Mandal Engineering College" value={setup.institutionName} onChange={(e) => setSetup({ ...setup, institutionName: e.target.value })} required />
+              <input className="input" placeholder="e.g. Apex Institute / Medical College / Law School" value={setup.institutionName} onChange={(e) => setSetup({ ...setup, institutionName: e.target.value })} required />
+            </div>
+            <div className="field">
+              <label>Education Field (Adapts All 4 Portals Automatically)</label>
+              <select className="select" value={setup.educationField} onChange={(e) => setSetup({ ...setup, educationField: e.target.value })}>
+                {Object.entries(EDUCATION_FIELDS).map(([key, cfg]) => (
+                  <option key={key} value={key}>{cfg.label}</option>
+                ))}
+              </select>
             </div>
             <div className="grid-2" style={{ gap: 10 }}>
               <div className="field">

@@ -1,25 +1,60 @@
 import React, { useState } from 'react';
 import { Save, Plus, Trash2, Edit3 } from 'lucide-react';
-import { useCampusStore, PageHeader, EmptyState } from '@campus/shared-core';
+import { useCampusStore, EDUCATION_FIELDS, getTerminology, PageHeader, EmptyState } from '@campus/shared-core';
 
 export default function InstitutionSettings() {
   const { db, updateDb } = useCampusStore();
-  const [form, setForm] = useState(db.masterSettings);
+  const terms = getTerminology(db);
+
+  const [form, setForm] = useState({
+    ...db.masterSettings,
+    educationField: db.masterSettings.educationField || 'Engineering',
+    terminology: { ...terms },
+    semestersText: (db.masterSettings.semesters || []).join(', '),
+  });
   const [deptForm, setDeptForm] = useState({ code: '', name: '' });
   const [editDeptId, setEditDeptId] = useState(null);
 
+  const applyFieldPreset = (fieldKey) => {
+    const preset = EDUCATION_FIELDS[fieldKey] || EDUCATION_FIELDS.Engineering;
+    setForm((prev) => ({
+      ...prev,
+      educationField: fieldKey,
+      terminology: {
+        idLabel: preset.idLabel,
+        deptLabel: preset.deptLabel,
+        termLabel: preset.termLabel,
+        subjectLabel: preset.subjectLabel,
+        practicalLabel: preset.practicalLabel,
+        projectLabel: preset.projectLabel,
+      },
+      semestersText: preset.semesters.join(', '),
+      activeSemester: preset.semesters[0],
+    }));
+  };
+
   const saveSettings = (e) => {
     e.preventDefault();
+    const semList = form.semestersText.split(',').map((s) => s.trim()).filter(Boolean);
+    const finalSems = semList.length ? semList : ['1st Sem', '2nd Sem'];
+    const activeSem = finalSems.includes(form.activeSemester) ? form.activeSemester : finalSems[0];
+
     updateDb((prev) => ({
       ...prev,
       masterSettings: {
         ...prev.masterSettings,
-        ...form,
-        minAttendancePercent: Number(form.minAttendancePercent),
-        passPercent: Number(form.passPercent),
-        maxMarks: Number(form.maxMarks),
+        institutionName: form.institutionName,
+        institutionCode: form.institutionCode,
+        educationField: form.educationField,
+        terminology: { ...form.terminology },
+        semesters: finalSems,
+        academicYear: form.academicYear,
+        activeSemester: activeSem,
+        minAttendancePercent: Number(form.minAttendancePercent) || 75,
+        passPercent: Number(form.passPercent) || 40,
+        maxMarks: Number(form.maxMarks) || 100,
       },
-    }), 'Institution Name & Master Rules updated across all 4 portals!');
+    }), 'Institution settings, Education Field & terminology synced across all 4 portals!');
   };
 
   const saveDept = (e) => {
@@ -29,47 +64,53 @@ export default function InstitutionSettings() {
       updateDb((prev) => ({
         ...prev,
         departments: prev.departments.map((d) => (d.id === editDeptId ? { ...d, code: deptForm.code.trim().toUpperCase(), name: deptForm.name.trim() } : d)),
-      }), 'Department updated');
+      }), `${terms.deptLabel} updated`);
       setEditDeptId(null);
     } else {
       updateDb((prev) => ({
         ...prev,
         departments: [...prev.departments, { id: `DEPT-${Date.now().toString().slice(-4)}`, code: deptForm.code.trim().toUpperCase(), name: deptForm.name.trim() }],
-      }), 'Department added');
+      }), `${terms.deptLabel} added`);
     }
     setDeptForm({ code: '', name: '' });
   };
 
-  const deleteDept = (id) => {
-    updateDb((prev) => ({ ...prev, departments: prev.departments.filter((d) => d.id !== id) }), 'Department deleted');
-  };
-
   return (
     <div className="stack">
-      <PageHeader title="Institution & Master Settings" subtitle="Configure Institution Name, Academic Year, Attendance/Passing Rules, and Departments." />
+      <PageHeader
+        title="Institution, Education Field & Master Rules"
+        subtitle="Configure this platform for Engineering, Medical, Law, Arts/Science/Commerce, Management, Pharmacy/Nursing, or any Custom field."
+      />
 
       <form className="card stack" onSubmit={saveSettings}>
         <div className="card-header" style={{ marginBottom: 0 }}>
-          <div className="card-title">Institution Identity & Academic Rules</div>
-          <button className="btn btn-primary" type="submit"><Save size={15} /> Save Settings</button>
+          <div className="card-title">Institution Identity &amp; Universal Education Field</div>
+          <button className="btn btn-primary" type="submit"><Save size={15} /> Save &amp; Sync All 4 Portals</button>
         </div>
+
         <div className="grid-3">
           <div className="field" style={{ gridColumn: 'span 2' }}>
-            <label>Institution Name (Displayed on All 4 Portals)</label>
-            <input className="input" value={form.institutionName} onChange={(e) => setForm({ ...form, institutionName: e.target.value })} placeholder="Enter official college / university name" required />
+            <label>Institution Name</label>
+            <input className="input" value={form.institutionName} onChange={(e) => setForm({ ...form, institutionName: e.target.value })} required />
           </div>
           <div className="field">
             <label>Institution Code</label>
-            <input className="input" value={form.institutionCode} onChange={(e) => setForm({ ...form, institutionCode: e.target.value })} placeholder="e.g. 2MM" />
+            <input className="input" value={form.institutionCode} onChange={(e) => setForm({ ...form, institutionCode: e.target.value })} />
+          </div>
+          <div className="field">
+            <label>Education Field Preset</label>
+            <select className="select" value={form.educationField} onChange={(e) => applyFieldPreset(e.target.value)}>
+              {Object.entries(EDUCATION_FIELDS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+            </select>
           </div>
           <div className="field">
             <label>Academic Year</label>
             <input className="input" value={form.academicYear} onChange={(e) => setForm({ ...form, academicYear: e.target.value })} required />
           </div>
           <div className="field">
-            <label>Active Semester</label>
+            <label>Active {form.terminology.termLabel}</label>
             <select className="select" value={form.activeSemester} onChange={(e) => setForm({ ...form, activeSemester: e.target.value })}>
-              {db.masterSettings.semesters.map((s) => <option key={s}>{s}</option>)}
+              {form.semestersText.split(',').map((s) => s.trim()).filter(Boolean).map((s) => <option key={s}>{s}</option>)}
             </select>
           </div>
           <div className="field">
@@ -81,28 +122,43 @@ export default function InstitutionSettings() {
             <input type="number" min="20" max="60" className="input" value={form.passPercent} onChange={(e) => setForm({ ...form, passPercent: e.target.value })} />
           </div>
           <div className="field">
-            <label>Default Subject Max Marks</label>
+            <label>Default Max Marks</label>
             <input type="number" className="input" value={form.maxMarks} onChange={(e) => setForm({ ...form, maxMarks: e.target.value })} />
           </div>
+        </div>
+
+        <div className="divider" />
+        <div className="card-title">Flexible Field Labels &amp; Academic Terms (Customizable for Any Field)</div>
+        <div className="grid-3">
+          <div className="field"><label>Student ID Label (e.g. USN / Reg. No / Roll No)</label><input className="input" value={form.terminology.idLabel} onChange={(e) => setForm({ ...form, terminology: { ...form.terminology, idLabel: e.target.value } })} /></div>
+          <div className="field"><label>Department Label (e.g. Department / Speciality)</label><input className="input" value={form.terminology.deptLabel} onChange={(e) => setForm({ ...form, terminology: { ...form.terminology, deptLabel: e.target.value } })} /></div>
+          <div className="field"><label>Term Label (e.g. Semester / Phase / Prof / Term)</label><input className="input" value={form.terminology.termLabel} onChange={(e) => setForm({ ...form, terminology: { ...form.terminology, termLabel: e.target.value } })} /></div>
+          <div className="field"><label>Subject Label (e.g. Subject / Course / Law Paper)</label><input className="input" value={form.terminology.subjectLabel} onChange={(e) => setForm({ ...form, terminology: { ...form.terminology, subjectLabel: e.target.value } })} /></div>
+          <div className="field"><label>Practical Label (e.g. Lab / Clinical Posting / Moot Court)</label><input className="input" value={form.terminology.practicalLabel} onChange={(e) => setForm({ ...form, terminology: { ...form.terminology, practicalLabel: e.target.value } })} /></div>
+          <div className="field"><label>Project Label (e.g. Project / Case Study / Dissertation)</label><input className="input" value={form.terminology.projectLabel} onChange={(e) => setForm({ ...form, terminology: { ...form.terminology, projectLabel: e.target.value } })} /></div>
+        </div>
+        <div className="field">
+          <label>Academic Terms / Semesters List (comma separated — e.g. 1st Prof, 2nd Prof, 3rd Prof, Internship)</label>
+          <input className="input" value={form.semestersText} onChange={(e) => setForm({ ...form, semestersText: e.target.value })} required />
         </div>
       </form>
 
       <div className="card stack">
-        <div className="card-title">Departments (Used across Teachers, Students & Subjects)</div>
+        <div className="card-title">{terms.deptLabel}s / Streams (Used across all 4 portals)</div>
         <form className="grid-3" onSubmit={saveDept}>
-          <input className="input" placeholder="Dept Code (e.g. CSE)" value={deptForm.code} onChange={(e) => setDeptForm({ ...deptForm, code: e.target.value })} required />
-          <input className="input" placeholder="Department Full Name" value={deptForm.name} onChange={(e) => setDeptForm({ ...deptForm, name: e.target.value })} required />
+          <input className="input" placeholder="Code (e.g. CSE / MBBS / LLB / MBA)" value={deptForm.code} onChange={(e) => setDeptForm({ ...deptForm, code: e.target.value })} required />
+          <input className="input" placeholder={`Full ${terms.deptLabel} Name`} value={deptForm.name} onChange={(e) => setDeptForm({ ...deptForm, name: e.target.value })} required />
           <div className="row">
-            <button className="btn btn-primary" type="submit"><Plus size={15} /> {editDeptId ? 'Update Dept' : 'Add Department'}</button>
+            <button className="btn btn-primary" type="submit"><Plus size={15} /> {editDeptId ? 'Update' : `Add ${terms.deptLabel}`}</button>
             {editDeptId && <button type="button" className="btn" onClick={() => { setEditDeptId(null); setDeptForm({ code: '', name: '' }); }}>Cancel</button>}
           </div>
         </form>
         {db.departments.length === 0 ? (
-          <EmptyState title="No Departments Yet" message="Add your college departments (e.g. CSE, ECE, AIML, ME) above." />
+          <EmptyState title={`No ${terms.deptLabel}s Added`} message={`Add your institution's ${terms.deptLabel.toLowerCase()}s above.`} />
         ) : (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Code</th><th>Department Name</th><th>Actions</th></tr></thead>
+              <thead><tr><th>Code</th><th>Name</th><th>Actions</th></tr></thead>
               <tbody>
                 {db.departments.map((d) => (
                   <tr key={d.id}>
@@ -110,7 +166,7 @@ export default function InstitutionSettings() {
                     <td><strong>{d.name}</strong></td>
                     <td className="row">
                       <button className="btn btn-sm" onClick={() => { setEditDeptId(d.id); setDeptForm({ code: d.code, name: d.name }); }}><Edit3 size={13} /></button>
-                      <button className="btn btn-sm btn-danger" onClick={() => deleteDept(d.id)}><Trash2 size={13} /></button>
+                      <button className="btn btn-sm btn-danger" onClick={() => updateDb((prev) => ({ ...prev, departments: prev.departments.filter((x) => x.id !== d.id) }), 'Deleted')}><Trash2 size={13} /></button>
                     </td>
                   </tr>
                 ))}

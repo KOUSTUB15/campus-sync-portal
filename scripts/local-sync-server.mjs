@@ -3,15 +3,22 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const PORT = 5199;
+const MAX_BODY_BYTES = 5 * 1024 * 1024;
+const ALLOWED_ORIGINS = new Set([
+  'http://localhost:5170',
+  'http://localhost:5171',
+  'http://localhost:5172',
+  'http://localhost:5173',
+  'http://127.0.0.1:5170',
+  'http://127.0.0.1:5171',
+  'http://127.0.0.1:5172',
+  'http://127.0.0.1:5173',
+]);
 const DB_FILE = path.resolve(process.cwd(), '.local-sync-db.json');
 
 let statePayload = null;
 if (fs.existsSync(DB_FILE)) {
-  try {
-    statePayload = JSON.parse(fs.readFileSync(DB_FILE, 'utf-8'));
-  } catch {
-    statePayload = null;
-  }
+  try { statePayload = JSON.parse(fs.readFileSync(DB_FILE, 'utf-8')); } catch { statePayload = null; }
 }
 
 const clients = new Set();
@@ -24,7 +31,11 @@ function broadcast(data, senderId) {
 }
 
 const server = http.createServer((req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  const origin = req.headers.origin;
+  if (origin && ALLOWED_ORIGINS.has(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 
@@ -44,8 +55,21 @@ const server = http.createServer((req, res) => {
 
   if (req.url === '/state' && req.method === 'POST') {
     let body = '';
-    req.on('data', (chunk) => { body += chunk; });
+    let size = 0;
+    let aborted = false;
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        aborted = true;
+        res.writeHead(413, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Payload exceeds 5 MB limit' }));
+        req.destroy();
+        return;
+      }
+      body += chunk;
+    });
     req.on('end', () => {
+      if (aborted) return;
       try {
         const parsed = JSON.parse(body);
         statePayload = { updatedAt: parsed.updatedAt || Date.now(), db: parsed.db };
@@ -77,6 +101,6 @@ const server = http.createServer((req, res) => {
   res.end('Not Found');
 });
 
-server.listen(PORT, () => {
-  console.log(`\x1b[36m[Campus Sync Relay v2]\x1b[0m Live cross-app sync running on http://localhost:${PORT}`);
+server.listen(PORT, '127.0.0.1', () => {
+  console.log(`\x1b[36m[Campus Sync Relay v7]\x1b[0m Live cross-app sync running on http://127.0.0.1:${PORT}`);
 });

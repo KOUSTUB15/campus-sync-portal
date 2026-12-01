@@ -154,14 +154,14 @@ const landingHtml = `<!DOCTYPE html>
   </header>
   <main>
     <div class="hero">
-      <h1>Institutional Portals</h1>
+      <h1>Universal Academic Management Portals</h1>
       <p>Select your portal below. Each portal opens as an independent Android-installable app &mdash; open your portal in Chrome on Android and tap <strong>Install App</strong> to add it directly to your home screen.</p>
     </div>
     <div class="grid">
       <a class="card" href="./master/">
         <span class="num">01 &middot; Master</span>
         <h2>Master Portal</h2>
-        <div class="desc">Institution settings, teachers, students, office staff directory, library catalog, circulars, and system reset.</div>
+        <div class="desc">Education field setup (Engineering, Medical, Law, Arts, Commerce, Management), full profiles & docs, office role CRUD & multi-role allotment, and full portal control.</div>
         <div class="cta">Open / Install Master App &rarr;</div>
       </a>
       <a class="card" href="./college/">
@@ -203,4 +203,4 @@ const landingHtml = `<!DOCTYPE html>
 fs.writeFileSync(path.join(outRoot, 'index.html'), landingHtml);
 fs.writeFileSync(path.join(outRoot, '404.html'), landingHtml);
 fs.writeFileSync(path.join(outRoot, '.nojekyll'), '');
-console.log('\nAll 4 Android-installable v6 apps built cleanly into ./dist-pages !');
+console.log('\nAll 4 Android-installable v7 apps built cleanly into ./dist-pages !');

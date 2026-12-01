@@ -15,6 +15,7 @@ export default function QuizzesAssignments() {
   const semAssignments = db.assignments.filter((a) => a.semester === student.semester);
 
   const submitQuiz = (qz) => {
+    if (qz.attempts.some((a) => a.usn === student.usn)) return;
     let score = 0;
     qz.questions.forEach((q, idx) => {
       if (answers[`${qz.id}_${idx}`] === q.answer) score += 1;
@@ -26,13 +27,13 @@ export default function QuizzesAssignments() {
           ? {
               ...item,
               attempts: [
-                ...item.attempts.filter((a) => a.usn !== student.usn),
+                ...item.attempts,
                 { usn: student.usn, studentName: student.name, score, total: qz.questions.length, submittedAt: new Date().toLocaleString() },
               ],
             }
           : item
       ),
-    }), `Quiz completed! Your Score: ${score} / ${qz.questions.length}`);
+    }), `Quiz submitted! Your Score: ${score} / ${qz.questions.length}`);
   };
 
   const submitAssignment = (asgId) => {
@@ -90,7 +91,7 @@ export default function QuizzesAssignments() {
                       </div>
                     </div>
                   ))}
-                  <div><button className="btn btn-primary" onClick={() => submitQuiz(qz)}><CheckCircle2 size={15} /> Submit Quiz & Get Marks</button></div>
+                  <div>{myAttempt ? <span className="badge badge-success">Completed on {myAttempt.submittedAt}</span> : <button className="btn btn-primary" onClick={() => submitQuiz(qz)}><CheckCircle2 size={15} /> Submit Quiz &amp; Get Marks</button>}</div>
                 </div>
               );
             })

@@ -1,32 +1,44 @@
 import React, { useState } from 'react';
-import { Plus, Trash2, Edit3, CheckCircle2 } from 'lucide-react';
-import { useCampusStore, PageHeader, EmptyState } from '@campus/shared-core';
+import { Plus, Trash2, CheckCircle2 } from 'lucide-react';
+import { useCampusStore, getTerminology, isReplacementActive, PageHeader, EmptyState } from '@campus/shared-core';
 
 export default function FacultySubjectsWork() {
   const { db, updateDb, currentUser } = useCampusStore();
+  const terms = getTerminology(db);
   const [subTab, setSubTab] = useState('syllabus');
 
-  const mySubjects = db.subjects.filter((s) => s.facultyId === currentUser.refId);
-  const [selectedSubId, setSelectedSubId] = useState(mySubjects[0]?.id || '');
-  const activeSub = mySubjects.find((s) => s.id === selectedSubId) || mySubjects[0];
+  // Own allotted subjects + any temporary Active Replacement subjects until actual faculty returns!
+  const ownSubjects = db.subjects.filter((s) => s.facultyId === currentUser.refId);
+  const activeCoverages = (db.classReplacements || []).filter(
+    (r) => r.replacementFacultyId === currentUser.refId && isReplacementActive(r)
+  );
+  const coveredSubjects = db.subjects
+    .filter((s) =>
+      activeCoverages.some((r) => (r.subjectId ? r.subjectId === s.id : s.facultyId === r.requestingFacultyId)) &&
+      !ownSubjects.some((own) => own.id === s.id)
+    )
+    .map((s) => {
+      const rep = activeCoverages.find((r) => (r.subjectId ? r.subjectId === s.id : s.facultyId === r.requestingFacultyId));
+      return { ...s, _coveringFor: rep?.requestingFacultyName, _coverUntil: rep?.to };
+    });
 
-  // Syllabus calendar log
+  const accessibleSubjects = [...ownSubjects, ...coveredSubjects];
+
+  const [selectedSubId, setSelectedSubId] = useState(accessibleSubjects[0]?.id || '');
+  const activeSub = accessibleSubjects.find((s) => s.id === selectedSubId) || accessibleSubjects[0];
+
   const [sylForm, setSylForm] = useState({ date: new Date().toISOString().slice(0, 10), moduleNo: '1', topic: '', hours: 1, completionPercent: 20 });
-
-  // Attendance session
   const [attDate, setAttDate] = useState(new Date().toISOString().slice(0, 10));
   const [attType, setAttType] = useState('Class');
   const [attTopic, setAttTopic] = useState('');
   const [attMap, setAttMap] = useState({});
-
-  // Marks input map
   const [marksDraft, setMarksDraft] = useState({});
 
-  if (mySubjects.length === 0) {
+  if (accessibleSubjects.length === 0) {
     return (
       <div className="stack">
-        <PageHeader title="My Allotted Subjects Workspace" subtitle="Job-scoped Faculty Portal — displays ONLY subjects allotted to you by HOD or College." />
-        <EmptyState title="No Subjects Allotted to You Yet" message="Once your HOD or College Admin allots subjects to your account, your syllabus calendar, class/lab attendance, marks, quizzes, and assignments will unlock automatically." />
+        <PageHeader title={`My Allotted ${terms.subjectLabel}s Workspace`} subtitle={`Job-scoped Faculty Portal — displays ONLY ${terms.subjectLabel.toLowerCase()}s allotted to you (or active replacement coverage).`} />
+        <EmptyState title={`No ${terms.subjectLabel}s Allotted Yet`} message={`Once your HOD or College Admin allots ${terms.subjectLabel.toLowerCase()}s to you (or you cover an approved replacement), your syllabus, attendance, and marks tools unlock here.`} />
       </div>
     );
   }
@@ -42,7 +54,7 @@ export default function FacultySubjectsWork() {
         subjectId: activeSub.id,
         subjectName: `${activeSub.code} ${activeSub.name}`,
         facultyId: currentUser.refId,
-        facultyName: currentUser.name,
+        facultyName: activeSub._coveringFor ? `${currentUser.name} (Replacing ${activeSub._coveringFor})` : currentUser.name,
         ...sylForm,
         hours: Number(sylForm.hours) || 1,
         completionPercent: Number(sylForm.completionPercent) || 0,
@@ -62,6 +74,7 @@ export default function FacultySubjectsWork() {
         subjectId: activeSub.id,
         subjectName: `${activeSub.code} ${activeSub.name}`,
         facultyId: currentUser.refId,
+        takenBy: activeSub._coveringFor ? `${currentUser.name} (Replacement)` : currentUser.name,
         date: attDate,
         sessionType: attType,
         topic: attTopic,
@@ -105,19 +118,29 @@ export default function FacultySubjectsWork() {
   return (
     <div className="stack">
       <PageHeader
-        title="My Allotted Subjects — Syllabus, Attendance & Marks"
-        subtitle="You only see subjects allotted to you by HOD / College."
+        title={`My ${terms.subjectLabel}s — Syllabus, Attendance & Marks`}
+        subtitle={`Shows your allotted ${terms.subjectLabel.toLowerCase()}s plus any active replacement classes until the actual faculty returns.`}
         actions={
-          <select className="select" style={{ width: 290 }} value={activeSub.id} onChange={(e) => setSelectedSubId(e.target.value)}>
-            {mySubjects.map((s) => <option key={s.id} value={s.id}>{s.code} — {s.name} ({s.semester} • {s.type})</option>)}
+          <select className="select" style={{ width: 320 }} value={activeSub.id} onChange={(e) => setSelectedSubId(e.target.value)}>
+            {accessibleSubjects.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.code} — {s.name} ({s.semester}){s._coveringFor ? ` [Covering for ${s._coveringFor}]` : ''}
+              </option>
+            ))}
           </select>
         }
       />
 
+      {activeSub._coveringFor && (
+        <div className="alert-panel alert-info">
+          <strong>Temporary Replacement Access Active:</strong> You are covering <strong>{activeSub.code} {activeSub.name}</strong> for <strong>{activeSub._coveringFor}</strong> until <strong>{activeSub._coverUntil}</strong> (or until they mark Returned).
+        </div>
+      )}
+
       <div className="tabs">
         <button className={`tab-btn ${subTab === 'syllabus' ? 'active' : ''}`} onClick={() => setSubTab('syllabus')}>Calendar-wise Syllabus Covered</button>
-        <button className={`tab-btn ${subTab === 'attendance' ? 'active' : ''}`} onClick={() => setSubTab('attendance')}>Class & Lab Attendance</button>
-        <button className={`tab-btn ${subTab === 'marks' ? 'active' : ''}`} onClick={() => setSubTab('marks')}>Subject & Lab Marks Allotment</button>
+        <button className={`tab-btn ${subTab === 'attendance' ? 'active' : ''}`} onClick={() => setSubTab('attendance')}>Class &amp; {terms.practicalLabel} Attendance</button>
+        <button className={`tab-btn ${subTab === 'marks' ? 'active' : ''}`} onClick={() => setSubTab('marks')}>{terms.subjectLabel} &amp; {terms.practicalLabel} Marks</button>
       </div>
 
       {subTab === 'syllabus' && (
@@ -126,11 +149,11 @@ export default function FacultySubjectsWork() {
             <div className="card-title">Log Syllabus Covered (Displayed Calendar-wise to HOD)</div>
             <div className="grid-4">
               <div className="field"><label>Date</label><input type="date" className="input" value={sylForm.date} onChange={(e) => setSylForm({ ...sylForm, date: e.target.value })} required /></div>
-              <div className="field"><label>Module No.</label><input className="input" value={sylForm.moduleNo} onChange={(e) => setSylForm({ ...sylForm, moduleNo: e.target.value })} required /></div>
+              <div className="field"><label>Unit / Module</label><input className="input" value={sylForm.moduleNo} onChange={(e) => setSylForm({ ...sylForm, moduleNo: e.target.value })} required /></div>
               <div className="field"><label>Hours</label><input type="number" min="1" className="input" value={sylForm.hours} onChange={(e) => setSylForm({ ...sylForm, hours: e.target.value })} /></div>
-              <div className="field"><label>Total Completion %</label><input type="number" min="0" max="100" className="input" value={sylForm.completionPercent} onChange={(e) => setSylForm({ ...sylForm, completionPercent: e.target.value })} /></div>
+              <div className="field"><label>Completion %</label><input type="number" min="0" max="100" className="input" value={sylForm.completionPercent} onChange={(e) => setSylForm({ ...sylForm, completionPercent: e.target.value })} /></div>
             </div>
-            <input className="input" placeholder="Topic covered in class/lab..." value={sylForm.topic} onChange={(e) => setSylForm({ ...sylForm, topic: e.target.value })} required />
+            <input className="input" placeholder="Topic covered..." value={sylForm.topic} onChange={(e) => setSylForm({ ...sylForm, topic: e.target.value })} required />
             <div><button className="btn btn-primary" type="submit"><Plus size={15} /> Add Calendar Entry</button></div>
           </form>
 
@@ -138,13 +161,14 @@ export default function FacultySubjectsWork() {
             {mySylLogs.length === 0 ? <EmptyState title="No Syllabus Entries Yet" message="Log today's covered topic above." /> : (
               <div className="table-wrap">
                 <table>
-                  <thead><tr><th>Date</th><th>Module</th><th>Topic Covered</th><th>Completion</th><th>Delete</th></tr></thead>
+                  <thead><tr><th>Date</th><th>Unit</th><th>Topic Covered</th><th>Logged By</th><th>Completion</th><th>Delete</th></tr></thead>
                   <tbody>
                     {mySylLogs.map((l) => (
                       <tr key={l.id}>
                         <td><strong>{l.date}</strong></td>
-                        <td>Mod {l.moduleNo}</td>
+                        <td>Unit {l.moduleNo}</td>
                         <td>{l.topic} ({l.hours}h)</td>
+                        <td>{l.facultyName}</td>
                         <td><span className="badge badge-success">{l.completionPercent}%</span></td>
                         <td><button className="btn btn-sm btn-danger" onClick={() => updateDb((prev) => ({ ...prev, syllabusLogs: prev.syllabusLogs.filter((x) => x.id !== l.id) }), 'Log deleted')}><Trash2 size={13} /></button></td>
                       </tr>
@@ -160,21 +184,21 @@ export default function FacultySubjectsWork() {
       {subTab === 'attendance' && (
         <div className="stack">
           <form className="card stack" onSubmit={saveAttendance}>
-            <div className="card-title">Mark Class / Lab Attendance — {activeSub.code} ({activeSub.semester})</div>
+            <div className="card-title">Mark Class / {terms.practicalLabel} Attendance — {activeSub.code} ({activeSub.semester})</div>
             <div className="grid-3">
               <input type="date" className="input" value={attDate} onChange={(e) => setAttDate(e.target.value)} required />
               <select className="select" value={attType} onChange={(e) => setAttType(e.target.value)}>
                 <option value="Class">Theory Class</option>
-                <option value="Lab">Lab Session</option>
+                <option value={terms.practicalLabel}>{terms.practicalLabel} Session</option>
               </select>
-              <input className="input" placeholder="Topic / Experiment Name" value={attTopic} onChange={(e) => setAttTopic(e.target.value)} />
+              <input className="input" placeholder="Topic / Practical Name" value={attTopic} onChange={(e) => setAttTopic(e.target.value)} />
             </div>
             {subStudents.length === 0 ? (
-              <EmptyState title={`No Students in ${activeSub.dept} ${activeSub.semester}`} message="Admitted students in this semester will appear automatically." />
+              <EmptyState title={`No Students in ${activeSub.dept} ${activeSub.semester}`} message="Admitted students in this term appear automatically." />
             ) : (
               <div className="table-wrap">
                 <table>
-                  <thead><tr><th>USN</th><th>Student</th><th>Status</th></tr></thead>
+                  <thead><tr><th>{terms.idLabel}</th><th>Student</th><th>Status</th></tr></thead>
                   <tbody>
                     {subStudents.map((s) => {
                       const val = attMap[s.usn] || 'Present';
@@ -193,7 +217,7 @@ export default function FacultySubjectsWork() {
                 </table>
               </div>
             )}
-            {subStudents.length > 0 && <div><button className="btn btn-primary" type="submit"><CheckCircle2 size={15} /> Save Attendance Session</button></div>}
+            {subStudents.length > 0 && <div><button className="btn btn-primary" type="submit"><CheckCircle2 size={15} /> Save Attendance</button></div>}
           </form>
 
           <div className="card">
@@ -202,11 +226,11 @@ export default function FacultySubjectsWork() {
               const vals = Object.values(log.records);
               const pres = vals.filter((v) => v === 'Present').length;
               return (
-                <div key={log.id} className="row" style={{ justifyContent: 'space-between', padding: 10, borderRadius: 5, background: 'var(--surface-elevated)', marginBottom: 8 }}>
-                  <div><strong>{log.date} — {log.sessionType}</strong> {log.topic ? `(${log.topic})` : ''}</div>
+                <div key={log.id} className="row" style={{ justifyContent: 'space-between', padding: 10, borderRadius: 5, background: 'var(--surface-elevated)', border: '1px solid var(--border)', marginBottom: 8 }}>
+                  <div><strong>{log.date} — {log.sessionType}</strong> {log.topic ? `(${log.topic})` : ''} {log.takenBy ? `• By ${log.takenBy}` : ''}</div>
                   <div className="row">
                     <span className="badge badge-success">{pres}/{vals.length} Present</span>
-                    <button className="btn btn-sm btn-danger" onClick={() => updateDb((prev) => ({ ...prev, attendanceLogs: prev.attendanceLogs.filter((x) => x.id !== log.id) }), 'Attendance session deleted')}><Trash2 size={13} /></button>
+                    <button className="btn btn-sm btn-danger" onClick={() => updateDb((prev) => ({ ...prev, attendanceLogs: prev.attendanceLogs.filter((x) => x.id !== log.id) }), 'Deleted')}><Trash2 size={13} /></button>
                   </div>
                 </div>
               );
@@ -217,13 +241,13 @@ export default function FacultySubjectsWork() {
 
       {subTab === 'marks' && (
         <div className="card">
-          <div className="card-title" style={{ marginBottom: 12 }}>Subject & Lab Marks Allotment — {activeSub.code} {activeSub.name}</div>
+          <div className="card-title" style={{ marginBottom: 12 }}>{terms.subjectLabel} &amp; {terms.practicalLabel} Marks — {activeSub.code} {activeSub.name}</div>
           {subStudents.length === 0 ? (
-            <EmptyState title="No Students in This Semester" message="Students enrolled in this semester will appear here for marks entry." />
+            <EmptyState title={`No Students in ${activeSub.semester}`} message="Students enrolled in this term appear here for marks entry." />
           ) : (
             <div className="table-wrap">
               <table>
-                <thead><tr><th>USN & Name</th><th>Subject / IA Marks</th><th>Lab Marks</th><th>Total</th><th>Action</th></tr></thead>
+                <thead><tr><th>{terms.idLabel} &amp; Name</th><th>Theory / IA Marks</th><th>{terms.practicalLabel} Marks</th><th>Total</th><th>Action</th></tr></thead>
                 <tbody>
                   {subStudents.map((st) => {
                     const existing = db.subjectMarks.find((m) => m.subjectId === activeSub.id && m.usn === st.usn);

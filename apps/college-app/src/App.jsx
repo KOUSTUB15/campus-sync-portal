@@ -1,6 +1,14 @@
-import React, { useState } from 'react';
-import { Building2, UserPlus, FileCheck2, Calendar, Award, Wallet, ClipboardCheck, BookOpen } from 'lucide-react';
-import { StoreProvider, useCampusStore, AppShell, LoginScreen } from '@campus/shared-core';
+import React, { useState, useEffect } from 'react';
+import { Building2, UserPlus, FileCheck2, Calendar, Award, Wallet, ClipboardCheck, BookOpen, User } from 'lucide-react';
+import {
+  StoreProvider,
+  useCampusStore,
+  getWorkerEffectiveModules,
+  AppShell,
+  LoginScreen,
+  ProfileSection,
+  EmptyState,
+} from '@campus/shared-core';
 import AccountantPortal from './pages/AccountantPortal.jsx';
 import PeonPortal from './pages/PeonPortal.jsx';
 import LibrarianPortal from './pages/LibrarianPortal.jsx';
@@ -8,93 +16,72 @@ import AdmissionsCredentials from './pages/AdmissionsCredentials.jsx';
 import CertificatesManager from './pages/CertificatesManager.jsx';
 import AdminOperations from './pages/AdminOperations.jsx';
 import ExamOutcomes from './pages/ExamOutcomes.jsx';
+import ResearchView from './pages/ResearchView.jsx';
 
 function CollegeWorkspace() {
   const { currentUser, db } = useCampusStore();
-  const [tab, setTab] = useState('default');
+  const [tab, setTab] = useState('');
 
   if (!currentUser) {
     return (
       <LoginScreen
         portalId="college"
         heading="College Office & Staff Login"
-        tagline="Role-scoped portals for College Admin, Accountant, Peon, Clerk & Librarian"
+        tagline="Dynamic role-based portal — each staff member gets the exact work modules allotted by Master"
       />
     );
   }
 
-  const role = currentUser.subRole;
+  const worker = db.officeWorkers.find((w) => w.id === currentUser.refId);
+  const allowedModules = worker
+    ? getWorkerEffectiveModules(db, worker)
+    : getWorkerEffectiveModules(db, { role: currentUser.subRole, roles: [currentUser.subRole] });
 
-  // STRICT JOB-SCOPED PORTALS: Each office worker sees ONLY their own job!
-  if (role === 'Accountant') {
-    const nav = [{ label: 'Accountant Desk', items: [{ id: 'default', label: 'Fees & Finance Ledger', icon: Wallet }] }];
-    return (
-      <AppShell portalId="college" roleBadge="Accountant Only" icon={Wallet} navGroups={nav} activeTab="default" onTabChange={() => {}}>
-        <AccountantPortal />
-      </AppShell>
-    );
-  }
+  const pendingDuties = db.officeTasks.filter(
+    (t) => t.status !== 'Completed' && (t.assignedToId === currentUser.refId || !t.assignedToId)
+  ).length;
 
-  if (role === 'Peon') {
-    const pending = db.officeTasks.filter((t) => t.status !== 'Completed' && (t.assignedToId === currentUser.refId || t.assignedToRole === 'Peon' || !t.assignedToId)).length;
-    const nav = [{ label: 'Support Staff Desk', items: [{ id: 'default', label: 'My Assigned Duties', icon: ClipboardCheck, badge: pending }] }];
-    return (
-      <AppShell portalId="college" roleBadge="Peon / Support Only" icon={ClipboardCheck} navGroups={nav} activeTab="default" onTabChange={() => {}}>
-        <PeonPortal />
-      </AppShell>
-    );
-  }
+  const MODULE_TABS = [
+    { id: 'admissions', label: 'Admissions, Students & Staff', icon: UserPlus, badge: db.students.length },
+    { id: 'finance', label: 'Accountant — Fees & Ledger', icon: Wallet, badge: db.financeRecords.length },
+    { id: 'duties', label: 'Campus Duties (Peon / Support)', icon: ClipboardCheck, badge: pendingDuties },
+    { id: 'library', label: 'Library Books & Issues', icon: BookOpen },
+    { id: 'certificates', label: 'Certificates Upload', icon: FileCheck2 },
+    { id: 'academics', label: 'Subjects, Meetings & Calendar', icon: Calendar },
+    { id: 'outcomes', label: 'Passed, Backlogs & Year Back', icon: Award },
+    { id: 'research', label: 'Faculty Research', icon: Award },
+  ];
 
-  if (role === 'Librarian') {
-    const nav = [{ label: 'Library Desk', items: [{ id: 'default', label: 'Books & Issue/Return', icon: BookOpen }] }];
-    return (
-      <AppShell portalId="college" roleBadge="Librarian Only" icon={BookOpen} navGroups={nav} activeTab="default" onTabChange={() => {}}>
-        <LibrarianPortal />
-      </AppShell>
-    );
-  }
+  const visibleTabs = MODULE_TABS.filter((m) => allowedModules.includes(m.id));
+  const defaultTab = visibleTabs[0]?.id || 'profile';
+  const activeTab = (tab && (tab === 'profile' || visibleTabs.some((t) => t.id === tab))) ? tab : defaultTab;
 
-  if (role === 'Clerk') {
-    const active = tab === 'default' ? 'admissions' : tab;
-    const nav = [
-      {
-        label: 'Clerk / Admission Desk',
-        items: [
-          { id: 'admissions', label: 'Admissions & Credentials', icon: UserPlus },
-          { id: 'certs', label: 'Certificates Upload', icon: FileCheck2 },
-        ],
-      },
-    ];
-    return (
-      <AppShell portalId="college" roleBadge="Clerk / Admissions Only" icon={UserPlus} navGroups={nav} activeTab={active} onTabChange={setTab}>
-        {active === 'admissions' && <AdmissionsCredentials />}
-        {active === 'certs' && <CertificatesManager />}
-      </AppShell>
-    );
-  }
+  const roleBadge = worker?.roles?.length ? worker.roles.join(' + ') : currentUser.subRole;
 
-  // College Admin (Full Office Head Portal)
-  const active = tab === 'default' ? 'admissions' : tab;
   const navGroups = [
+    ...(visibleTabs.length
+      ? [{ label: `My Allotted Work (${roleBadge})`, items: visibleTabs }]
+      : []),
     {
-      label: 'College Administration',
-      items: [
-        { id: 'admissions', label: 'Admissions, Students & Staff', icon: UserPlus, badge: db.students.length },
-        { id: 'ops', label: 'Subjects, Meetings & Calendar', icon: Calendar },
-        { id: 'certs', label: 'Certificates Upload', icon: FileCheck2 },
-        { id: 'outcomes', label: 'Passed, Backlogs & Year Back', icon: Award },
-        { id: 'library', label: 'Library Overview', icon: BookOpen },
-      ],
+      label: 'Account',
+      items: [{ id: 'profile', label: 'My Profile', icon: User }],
     },
   ];
 
   return (
-    <AppShell portalId="college" roleBadge="College Admin" icon={Building2} navGroups={navGroups} activeTab={active} onTabChange={setTab}>
-      {active === 'admissions' && <AdmissionsCredentials />}
-      {active === 'ops' && <AdminOperations />}
-      {active === 'certs' && <CertificatesManager />}
-      {active === 'outcomes' && <ExamOutcomes />}
-      {active === 'library' && <LibrarianPortal />}
+    <AppShell portalId="college" roleBadge={roleBadge} icon={Building2} navGroups={navGroups} activeTab={activeTab} onTabChange={setTab}>
+      {visibleTabs.length === 0 && activeTab !== 'profile' && (
+        <EmptyState title="No Work Modules Allotted Yet" message="Ask Master Portal to allot an Office Role or Work Module to your account." />
+      )}
+      {activeTab === 'admissions' && <AdmissionsCredentials />}
+      {activeTab === 'finance' && <AccountantPortal />}
+      {activeTab === 'duties' && <PeonPortal />}
+      {activeTab === 'library' && <LibrarianPortal />}
+      {activeTab === 'certificates' && <CertificatesManager />}
+      {activeTab === 'academics' && <AdminOperations />}
+      {activeTab === 'outcomes' && <ExamOutcomes />}
+      {activeTab === 'research' && <ResearchView />}
+      {activeTab === 'profile' && <ProfileSection />}
     </AppShell>
   );
 }

@@ -1,19 +1,30 @@
 import React from 'react';
-import { GraduationCap, AlertTriangle, BookOpen, Calendar, FileCheck2 } from 'lucide-react';
-import { useCampusStore, StatCard, PageHeader, EmptyState, DownloadFileButton } from '@campus/shared-core';
+import { GraduationCap, AlertTriangle, BookOpen, Calendar, FileCheck2, Bell, RefreshCw } from 'lucide-react';
+import { useCampusStore, getTerminology, isReplacementActive, StatCard, PageHeader, EmptyState, DownloadFileButton } from '@campus/shared-core';
 
 export default function SemesterHub() {
   const { db, currentUser } = useCampusStore();
+  const terms = getTerminology(db);
   const student = db.students.find((s) => s.usn === currentUser.refId);
 
   if (!student) {
-    return <EmptyState title="Student Profile Not Found" message="Contact College Admin to verify your USN record." />;
+    return <EmptyState title="Student Profile Not Found" message={`Contact College Office to verify your ${terms.idLabel} record.`} />;
   }
 
   const isYearBack = student.eligibilityStatus === 'Year Back';
   const semSubjects = db.subjects.filter((s) => s.semester === student.semester && (!s.dept || s.dept === student.dept));
   const myHallTickets = db.hallTickets.filter((h) => h.usn === student.usn);
   const myCerts = db.certificates.filter((c) => c.usn === student.usn);
+
+  // Active faculty replacements affecting this student's semester & department
+  const activeReplacements = (db.classReplacements || []).filter(
+    (r) => isReplacementActive(r) && (!r.semester || r.semester === student.semester) && (!r.dept || r.dept === student.dept)
+  );
+
+  // Student-relevant notification feed (replacements, returns, notices)
+  const myNotifications = (db.studentNotifications || []).filter(
+    (n) => (!n.semester || n.semester === student.semester) && (!n.dept || n.dept === student.dept)
+  );
 
   const getAttendancePct = (subId) => {
     const logs = db.attendanceLogs.filter((l) => l.subjectId === subId && l.records[student.usn]);
@@ -26,13 +37,13 @@ export default function SemesterHub() {
     <div className="stack">
       <PageHeader
         title={`${student.name} — ${student.semester} (Year ${student.academicYearLevel})`}
-        subtitle={`USN: ${student.usn} • Dept: ${student.dept} • Eligibility: ${student.eligibilityStatus}`}
+        subtitle={`${terms.idLabel}: ${student.usn} • ${terms.deptLabel}: ${student.dept} • Eligibility: ${student.eligibilityStatus}`}
       />
 
       {isYearBack && (
         <div className="alert-panel alert-danger">
           <div className="row">
-            <AlertTriangle size={22} color="var(--danger)" />
+            <AlertTriangle size={20} color="var(--danger)" />
             <div>
               <strong>YEAR BACK STATUS — SAME ACADEMIC YEAR PORTAL ACTIVE</strong>
               <div className="card-sub">
@@ -43,33 +54,51 @@ export default function SemesterHub() {
         </div>
       )}
 
+      {activeReplacements.length > 0 && (
+        <div className="alert-panel alert-warning stack" style={{ gap: 8 }}>
+          <div className="row">
+            <RefreshCw size={18} />
+            <strong>Active Class Replacement Notice ({activeReplacements.length})</strong>
+          </div>
+          {activeReplacements.map((r) => (
+            <div key={r.id} style={{ fontSize: 13 }}>
+              &bull; <strong>{r.subjectName}</strong>: <strong>{r.replacementFacultyName}</strong> is taking class in place of <strong>{r.requestingFacultyName}</strong> ({r.from} to {r.to}) until {r.requestingFacultyName} returns.
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="grid-4">
-        <StatCard label="Current Semester" value={student.semester} hint={`Academic Year ${student.academicYearLevel}`} icon={GraduationCap} />
-        <StatCard label="Semester Subjects" value={semSubjects.length} hint={`Dept: ${student.dept}`} icon={BookOpen} />
-        <StatCard label="Hall Tickets" value={myHallTickets.length} hint="Uploaded by HOD" icon={FileCheck2} />
-        <StatCard label="Certificates" value={myCerts.length} hint="Uploaded by College" icon={Calendar} />
+        <StatCard label={`Current ${terms.termLabel}`} value={student.semester} hint={`Academic Year ${student.academicYearLevel}`} icon={GraduationCap} />
+        <StatCard label={`${terms.termLabel} ${terms.subjectLabel}s`} value={semSubjects.length} hint={`${terms.deptLabel}: ${student.dept}`} icon={BookOpen} />
+        <StatCard label="Hall Tickets" value={myHallTickets.length} hint="Uploaded by HOD / Master" icon={FileCheck2} />
+        <StatCard label="Active Updates" value={activeReplacements.length + myNotifications.length} hint={`${myCerts.length} certificate(s) ready`} icon={Bell} />
       </div>
 
       <div className="card">
-        <div className="card-title" style={{ marginBottom: 12 }}>My {student.semester} Subjects, Attendance & Faculty Marks</div>
+        <div className="card-title" style={{ marginBottom: 12 }}>My {student.semester} {terms.subjectLabel}s, Attendance &amp; Faculty Marks</div>
         {semSubjects.length === 0 ? (
-          <EmptyState title={`No Subjects Listed for ${student.dept} ${student.semester}`} message="Subjects allotted by your HOD / College Admin for this semester will appear here." />
+          <EmptyState title={`No ${terms.subjectLabel}s Listed for ${student.dept} ${student.semester}`} message={`${terms.subjectLabel}s allotted by HOD / College for this term appear here.`} />
         ) : (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Code</th><th>Subject Name</th><th>Type</th><th>Faculty</th><th>Attendance</th><th>Faculty Marks</th></tr></thead>
+              <thead><tr><th>Code</th><th>{terms.subjectLabel}</th><th>Type</th><th>Faculty</th><th>Attendance</th><th>Marks</th></tr></thead>
               <tbody>
                 {semSubjects.map((s) => {
                   const pct = getAttendancePct(s.id);
                   const mk = db.subjectMarks.find((m) => m.subjectId === s.id && m.usn === student.usn);
+                  const activeRep = activeReplacements.find((r) => (r.subjectId ? r.subjectId === s.id : r.requestingFacultyId === s.facultyId));
                   return (
                     <tr key={s.id}>
                       <td><code>{s.code}</code></td>
                       <td><strong>{s.name}</strong></td>
                       <td><span className="badge">{s.type}</span></td>
-                      <td>{s.facultyName}</td>
-                      <td>{pct === null ? 'No classes logged' : <span className={`badge ${pct < db.masterSettings.minAttendancePercent ? 'badge-danger' : 'badge-success'}`}>{pct}%</span>}</td>
-                      <td>{mk ? <strong>IA: {mk.iaMarks} | Lab: {mk.labMarks} | Total: {mk.totalMarks}/{mk.maxMarks}</strong> : 'Pending'}</td>
+                      <td>
+                        {s.facultyName}
+                        {activeRep && <div className="badge badge-warning" style={{ marginTop: 3 }}>Replaced by: {activeRep.replacementFacultyName} (until {activeRep.to})</div>}
+                      </td>
+                      <td>{pct === null ? 'No sessions yet' : <span className={`badge ${pct < db.masterSettings.minAttendancePercent ? 'badge-danger' : 'badge-success'}`}>{pct}%</span>}</td>
+                      <td>{mk ? <strong>Theory: {mk.iaMarks} | {terms.practicalLabel}: {mk.labMarks} | Total: {mk.totalMarks}/{mk.maxMarks}</strong> : 'Pending'}</td>
                     </tr>
                   );
                 })}
@@ -81,29 +110,31 @@ export default function SemesterHub() {
 
       <div className="grid-2">
         <div className="card stack">
-          <div className="card-title">Timetable & Faculty Replacement ({student.semester})</div>
+          <div className="card-title">Timetable &amp; Faculty Replacement ({student.semester})</div>
           {db.timetable.entries.filter((e) => e.semester === student.semester && (!e.dept || e.dept === student.dept)).length === 0 ? (
-            <EmptyState title="Timetable Not Published Yet" message="Once HOD updates the timetable grid, classes and any faculty replacements will display here." />
+            <EmptyState title="Timetable Not Published Yet" message="Once HOD updates the timetable grid, classes and any faculty replacements display here." />
           ) : (
             <div className="table-wrap">
               <table>
-                <thead><tr><th>Day</th><th>Slot</th><th>Subject</th><th>Faculty / Replacement</th></tr></thead>
+                <thead><tr><th>Day</th><th>Slot</th><th>{terms.subjectLabel}</th><th>Faculty / Replacement</th></tr></thead>
                 <tbody>
                   {db.timetable.entries
                     .filter((e) => e.semester === student.semester && (!e.dept || e.dept === student.dept))
-                    .map((e) => (
-                      <tr key={e.id}>
-                        <td><strong>{e.day}</strong></td>
-                        <td>{e.slot}</td>
-                        <td>{e.subjectName}<div className="card-sub">{e.room}</div></td>
-                        <td>
-                          {e.facultyName}
-                          {e.replacementFacultyName && (
-                            <div className="badge badge-warning" style={{ marginTop: 3 }}>Replaced by: {e.replacementFacultyName}</div>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
+                    .map((e) => {
+                      const liveRep = activeReplacements.find((r) => (r.subjectId ? r.subjectId === e.subjectId : r.requestingFacultyId === e.facultyId));
+                      const repName = liveRep?.replacementFacultyName || e.replacementFacultyName;
+                      return (
+                        <tr key={e.id}>
+                          <td><strong>{e.day}</strong></td>
+                          <td>{e.slot}</td>
+                          <td>{e.subjectName}<div className="card-sub">{e.room}</div></td>
+                          <td>
+                            {e.facultyName}
+                            {repName && <div className="badge badge-warning" style={{ marginTop: 3 }}>Replaced by: {repName}</div>}
+                          </td>
+                        </tr>
+                      );
+                    })}
                 </tbody>
               </table>
             </div>
@@ -111,19 +142,46 @@ export default function SemesterHub() {
         </div>
 
         <div className="card stack">
-          <div className="card-title">Hall Tickets (HOD) & Certificates (College)</div>
+          <div className="row"><Bell size={16} color="var(--accent)" /><span className="card-title">Campus &amp; Class Replacement Notifications</span></div>
+          {myNotifications.length === 0 && db.globalNotices.length === 0 ? (
+            <EmptyState title="No Notifications Yet" message="Class replacement notices, faculty return updates, and campus circulars appear here live." />
+          ) : (
+            <div className="stack" style={{ gap: 8 }}>
+              {myNotifications.slice(0, 6).map((n) => (
+                <div key={n.id} style={{ padding: 10, borderRadius: 5, background: 'var(--surface-elevated)', border: '1px solid var(--border)' }}>
+                  <div className="row" style={{ justifyContent: 'space-between' }}>
+                    <strong>{n.title}</strong>
+                    <span className={`badge ${n.type === 'Replacement' ? 'badge-warning' : 'badge-success'}`}>{n.type}</span>
+                  </div>
+                  <div className="card-sub" style={{ marginTop: 3 }}>{n.message} ({n.date})</div>
+                </div>
+              ))}
+              {db.globalNotices.slice(0, 3).map((g) => (
+                <div key={g.id} style={{ padding: 10, borderRadius: 5, background: 'var(--surface-elevated)', border: '1px solid var(--border)' }}>
+                  <div className="row" style={{ justifyContent: 'space-between' }}>
+                    <strong>{g.title}</strong>
+                    <span className="badge badge-info">Circular</span>
+                  </div>
+                  <div className="card-sub" style={{ marginTop: 3 }}>{g.body} ({g.date})</div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="divider" />
+          <div className="card-title">Hall Tickets &amp; Certificates</div>
           {myHallTickets.length === 0 && myCerts.length === 0 ? (
-            <EmptyState title="No Documents Uploaded Yet" message="Hall Tickets uploaded by HOD and Certificates uploaded by College will appear here for download." />
+            <div className="card-sub">No Hall Tickets or Certificates uploaded for you yet.</div>
           ) : (
             <div className="stack" style={{ gap: 8 }}>
               {myHallTickets.map((h) => (
-                <div key={h.id} className="row" style={{ justifyContent: 'space-between', padding: 10, borderRadius: 5, background: 'var(--surface-elevated)' }}>
-                  <div><strong>Hall Ticket: {h.examTitle}</strong><div className="card-sub">{h.semester} • Uploaded by {h.uploadedBy}</div></div>
+                <div key={h.id} className="row" style={{ justifyContent: 'space-between', padding: 9, borderRadius: 5, background: 'var(--surface-elevated)', border: '1px solid var(--border)' }}>
+                  <div><strong>Hall Ticket: {h.examTitle}</strong><div className="card-sub">{h.semester} • By {h.uploadedBy}</div></div>
                   <DownloadFileButton fileName={h.fileName} dataUrl={h.fileDataUrl} label="Download" />
                 </div>
               ))}
               {myCerts.map((c) => (
-                <div key={c.id} className="row" style={{ justifyContent: 'space-between', padding: 10, borderRadius: 5, background: 'var(--surface-elevated)' }}>
+                <div key={c.id} className="row" style={{ justifyContent: 'space-between', padding: 9, borderRadius: 5, background: 'var(--surface-elevated)', border: '1px solid var(--border)' }}>
                   <div><strong>{c.type}</strong><div className="card-sub">{c.remarks || c.uploadedAt}</div></div>
                   <DownloadFileButton fileName={c.fileName} dataUrl={c.fileDataUrl} label="Download" />
                 </div>

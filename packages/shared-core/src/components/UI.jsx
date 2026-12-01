@@ -154,14 +154,19 @@ export function DoubleConfirmResetModal({ open, onClose, onConfirmReset }) {
   );
 }
 
+const ALLOWED_UPLOAD_MIMES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/jpg', 'image/webp']);
+
 export function readFileAsDataUrl(file, maxKb = 1500) {
   return new Promise((resolve, reject) => {
     if (!file) return reject(new Error('No file selected'));
+    if (file.type && !ALLOWED_UPLOAD_MIMES.has(file.type.toLowerCase())) {
+      return reject(new Error(`Unsupported file type (${file.type}). Only PDF, PNG, JPG, and WEBP files are allowed.`));
+    }
     if (file.size > maxKb * 1024) {
       return reject(new Error(`File too large (${Math.round(file.size / 1024)} KB). Please upload a PDF/Image under ${maxKb} KB for smooth GitHub Gist sync.`));
     }
     const reader = new FileReader();
-    reader.onload = () => resolve({ name: file.name, type: file.type, dataUrl: String(reader.result) });
+    reader.onload = () => resolve({ name: file.name, type: file.type || 'application/octet-stream', dataUrl: String(reader.result) });
     reader.onerror = () => reject(new Error('Failed to read file'));
     reader.readAsDataURL(file);
   });
@@ -197,12 +202,18 @@ export function DownloadFileButton({ fileName, dataUrl, label = 'Download' }) {
   );
 }
 
+function sanitizeCsvCell(val) {
+  const s = String(val ?? '');
+  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
 export function exportToCSV(filename, rows) {
   if (!rows || !rows.length) return;
   const headers = Object.keys(rows[0]);
   const csv = [
-    headers.join(','),
-    ...rows.map((r) => headers.map((h) => `"${String(r[h] ?? '').replace(/"/g, '""')}"`).join(',')),
+    headers.map(sanitizeCsvCell).join(','),
+    ...rows.map((r) => headers.map((h) => sanitizeCsvCell(r[h])).join(',')),
   ].join('\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
@@ -213,10 +224,19 @@ export function exportToCSV(filename, rows) {
   URL.revokeObjectURL(url);
 }
 
+export function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export function printDocumentHtml(title, bodyHtml) {
   const win = window.open('', '_blank', 'width=850,height=900');
   if (!win) return;
-  win.document.write(`<!DOCTYPE html><html><head><title>${title}</title>
+  win.document.write(`<!DOCTYPE html><html><head><title>${escapeHtml(title)}</title>
     <style>
       body { font-family: Georgia, "Times New Roman", serif; padding: 32px; color: #1a1a19; line-height: 1.55; }
       .doc-box { border: 2px solid #0f4c81; padding: 28px; border-radius: 6px; max-width: 760px; margin: 0 auto; }

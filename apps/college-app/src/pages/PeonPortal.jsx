@@ -4,8 +4,14 @@ import { useCampusStore, StatCard, PageHeader, EmptyState } from '@campus/shared
 
 export default function PeonPortal() {
   const { db, updateDb, currentUser } = useCampusStore();
+  const worker = db.officeWorkers.find((w) => w.id === currentUser.refId);
+  const myRoles = worker?.roles?.length ? worker.roles : [currentUser.subRole];
+
   const myTasks = db.officeTasks.filter(
-    (t) => t.assignedToId === currentUser.refId || t.assignedToRole === 'Peon' || !t.assignedToId
+    (t) =>
+      t.assignedToId === currentUser.refId ||
+      !t.assignedToId ||
+      myRoles.some((r) => (t.assignedToRole || '').toLowerCase().includes(r.toLowerCase()))
   );
 
   const setStatus = (id, status) => {
@@ -18,20 +24,20 @@ export default function PeonPortal() {
   return (
     <div className="stack">
       <PageHeader
-        title="Support Staff / Peon Duty Portal"
-        subtitle="Dedicated workspace showing only your assigned campus duties, circular deliveries, and room preparation tasks."
+        title="Campus Support &amp; Assigned Duties"
+        subtitle="Showing office and campus tasks allotted to you or your assigned support role."
       />
 
       <div className="grid-3">
-        <StatCard label="Pending Tasks" value={myTasks.filter((t) => t.status === 'Pending').length} icon={Clock} tone="warning" />
+        <StatCard label="Pending Duties" value={myTasks.filter((t) => t.status === 'Pending').length} icon={Clock} tone="warning" />
         <StatCard label="In Progress" value={myTasks.filter((t) => t.status === 'In Progress').length} icon={ClipboardCheck} />
         <StatCard label="Completed Duties" value={myTasks.filter((t) => t.status === 'Completed').length} icon={CheckCircle2} tone="success" />
       </div>
 
       <div className="card stack">
-        <div className="card-title">My Assigned Duties</div>
+        <div className="card-title">My Assigned Work</div>
         {myTasks.length === 0 ? (
-          <EmptyState title="No Tasks Assigned Yet" message="Tasks assigned to you by College Admin will appear here automatically." />
+          <EmptyState title="No Tasks Assigned Yet" message="Duties assigned by Master or College Admin will appear here automatically." />
         ) : (
           myTasks.map((t) => (
             <div key={t.id} style={{ padding: 14, borderRadius: 5, border: '1px solid var(--border)', background: 'var(--surface-elevated)' }}>

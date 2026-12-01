@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { GraduationCap, BookOpen, ClipboardCheck, Award } from 'lucide-react';
-import { StoreProvider, useCampusStore, AppShell, LoginScreen } from '@campus/shared-core';
+import { GraduationCap, BookOpen, ClipboardCheck, Award, User } from 'lucide-react';
+import { StoreProvider, useCampusStore, isReplacementActive, AppShell, LoginScreen, ProfileSection } from '@campus/shared-core';
 import SemesterHub from './pages/SemesterHub.jsx';
 import QuizzesAssignments from './pages/QuizzesAssignments.jsx';
 import ResultsProjectsServices from './pages/ResultsProjectsServices.jsx';
@@ -14,22 +14,29 @@ function StudentWorkspace() {
       <LoginScreen
         portalId="student"
         heading="Student Portal Login"
-        tagline="Access semester subjects, timetable, quizzes, assignments, results & project meetings"
+        tagline="Access subjects, timetable, class replacement notices, quizzes, assignments &amp; results"
       />
     );
   }
 
   const student = db.students.find((s) => s.usn === currentUser.refId);
   const activeQuizzes = student ? db.quizzes.filter((q) => q.semester === student.semester && q.isActive).length : 0;
+  const activeReps = student
+    ? (db.classReplacements || []).filter((r) => isReplacementActive(r) && (!r.semester || r.semester === student.semester) && (!r.dept || r.dept === student.dept)).length
+    : 0;
 
   const navGroups = [
     {
       label: student ? `${student.semester} (${student.eligibilityStatus})` : 'Student Hub',
       items: [
-        { id: 'hub', label: 'Subjects, Timetable & Docs', icon: BookOpen },
+        { id: 'hub', label: 'Subjects, Timetable & Alerts', icon: BookOpen, badge: activeReps },
         { id: 'qa', label: 'Quizzes & Assignments', icon: ClipboardCheck, badge: activeQuizzes },
         { id: 'results', label: 'Results, Projects & Requests', icon: Award },
       ],
+    },
+    {
+      label: 'Account',
+      items: [{ id: 'profile', label: 'My Profile', icon: User }],
     },
   ];
 
@@ -45,6 +52,7 @@ function StudentWorkspace() {
       {tab === 'hub' && <SemesterHub />}
       {tab === 'qa' && <QuizzesAssignments />}
       {tab === 'results' && <ResultsProjectsServices />}
+      {tab === 'profile' && <ProfileSection />}
     </AppShell>
   );
 }

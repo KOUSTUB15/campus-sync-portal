@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { CheckCircle2, AlertCircle } from 'lucide-react';
-import { EMPTY_DB } from './initialData.js';
+import { EMPTY_DB, EDUCATION_FIELDS, DEFAULT_OFFICE_ROLE_TEMPLATES } from './initialData.js';
 import {
   loadLocalState,
   saveLocalState,
@@ -192,7 +192,8 @@ export function StoreProvider({ portalRole, children }) {
     if (toastMsg) showToast(toastMsg);
   }, [relayConnected, showToast]);
 
-  const bootstrapMaster = ({ institutionName, institutionCode, academicYear, activeSemester, name, email, password, phone }) => {
+  const bootstrapMaster = ({ institutionName, institutionCode, educationField = 'Engineering', academicYear, name, email, password, phone }) => {
+    const preset = EDUCATION_FIELDS[educationField] || EDUCATION_FIELDS.Engineering;
     const masterUser = {
       id: `USR-M-${Date.now().toString().slice(-4)}`,
       refId: 'MASTER-01',
@@ -211,11 +212,24 @@ export function StoreProvider({ portalRole, children }) {
         ...prev.masterSettings,
         institutionName: institutionName.trim(),
         institutionCode: institutionCode.trim(),
+        educationField,
+        terminology: {
+          idLabel: preset.idLabel,
+          deptLabel: preset.deptLabel,
+          termLabel: preset.termLabel,
+          subjectLabel: preset.subjectLabel,
+          practicalLabel: preset.practicalLabel,
+          projectLabel: preset.projectLabel,
+        },
+        semesters: [...preset.semesters],
         academicYear: academicYear.trim() || '2026-2027',
-        activeSemester: activeSemester || '1st Sem',
+        activeSemester: preset.semesters[0],
       },
+      officeRoles: prev.officeRoles.length
+        ? prev.officeRoles
+        : DEFAULT_OFFICE_ROLE_TEMPLATES.map((r, i) => ({ id: `ROLE-${i + 1}`, ...r })),
       users: [masterUser, ...prev.users.filter((u) => u.portal !== 'master')],
-    }), 'Institution & Master Admin initialized!');
+    }), `Institution (${preset.label}) & Master Admin initialized!`);
     localStorage.setItem(authStorageKey, JSON.stringify(masterUser));
     setCurrentUser(masterUser);
   };
