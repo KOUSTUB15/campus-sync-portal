@@ -40,11 +40,34 @@ export function StoreProvider({ portalRole, children }) {
   const authStorageKey = `campus_v2_auth_${portalRole}`;
   const [currentUser, setCurrentUser] = useState(() => {
     try {
-      return JSON.parse(sessionStorage.getItem(authStorageKey) || 'null');
+      const saved = localStorage.getItem(authStorageKey);
+      if (saved) return JSON.parse(saved);
+      // Migrate any legacy sessionStorage login to persistent localStorage
+      const legacy = sessionStorage.getItem(authStorageKey);
+      if (legacy) {
+        localStorage.setItem(authStorageKey, legacy);
+        sessionStorage.removeItem(authStorageKey);
+        return JSON.parse(legacy);
+      }
+      return null;
     } catch {
       return null;
     }
   });
+
+  // Sync login/logout across tabs/windows of the same portal
+  useEffect(() => {
+    const onAuthStorage = (e) => {
+      if (e.key !== authStorageKey) return;
+      try {
+        setCurrentUser(e.newValue ? JSON.parse(e.newValue) : null);
+      } catch {
+        setCurrentUser(null);
+      }
+    };
+    window.addEventListener('storage', onAuthStorage);
+    return () => window.removeEventListener('storage', onAuthStorage);
+  }, [authStorageKey]);
 
   const showToast = useCallback((message, type = 'success') => {
     setToast({ message, type, id: Date.now() });
@@ -95,17 +118,18 @@ export function StoreProvider({ portalRole, children }) {
     return unsub;
   }, [applyRemote, handleRemoteReset]);
 
-  // Keep currentUser synced — and immediately sign out if account was deleted or portals were reset
+  // Keep currentUser synced — and sign out only if account was deleted or all portals were reset
   useEffect(() => {
     if (!currentUser) return;
     const latest = db.users.find((u) => u.id === currentUser.id);
     if (!latest) {
+      localStorage.removeItem(authStorageKey);
       sessionStorage.removeItem(authStorageKey);
       setCurrentUser(null);
       return;
     }
     if (JSON.stringify(latest) !== JSON.stringify(currentUser)) {
-      sessionStorage.setItem(authStorageKey, JSON.stringify(latest));
+      localStorage.setItem(authStorageKey, JSON.stringify(latest));
       setCurrentUser(latest);
     }
   }, [db.users, currentUser, authStorageKey]);
@@ -192,7 +216,7 @@ export function StoreProvider({ portalRole, children }) {
       },
       users: [masterUser, ...prev.users.filter((u) => u.portal !== 'master')],
     }), 'Institution & Master Admin initialized!');
-    sessionStorage.setItem(authStorageKey, JSON.stringify(masterUser));
+    localStorage.setItem(authStorageKey, JSON.stringify(masterUser));
     setCurrentUser(masterUser);
   };
 
@@ -263,13 +287,14 @@ export function StoreProvider({ portalRole, children }) {
     if (match.portal !== portalRole) {
       return { ok: false, error: `This account belongs to the ${match.portal.toUpperCase()} portal (${match.subRole}), not this portal.` };
     }
-    sessionStorage.setItem(authStorageKey, JSON.stringify(match));
+    localStorage.setItem(authStorageKey, JSON.stringify(match));
     setCurrentUser(match);
     showToast(`Signed in as ${match.name} (${match.subRole})`);
     return { ok: true, user: match };
   };
 
   const logout = () => {
+    localStorage.removeItem(authStorageKey);
     sessionStorage.removeItem(authStorageKey);
     setCurrentUser(null);
   };

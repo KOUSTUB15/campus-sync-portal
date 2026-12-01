@@ -32,7 +32,9 @@ export function saveLocalState(db, updatedAt = Date.now()) {
 export function clearAllPortalAuthSessions() {
   try {
     ['master', 'college', 'teacher', 'student'].forEach((role) => {
-      sessionStorage.removeItem(`campus_v2_auth_${role}`);
+      const key = `campus_v2_auth_${role}`;
+      localStorage.removeItem(key);
+      sessionStorage.removeItem(key);
     });
   } catch {
     // ignore

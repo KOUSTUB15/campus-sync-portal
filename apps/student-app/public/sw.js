@@ -1,4 +1,4 @@
-const CACHE_NAME = 'campus-student-v5';
+const CACHE_NAME = 'campus-student-v6';
 const PRECACHE_URLS = [
   './',
   './index.html',
