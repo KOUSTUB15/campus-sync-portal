@@ -6,8 +6,10 @@ export {
   TEACHER_MODULES,
   DEFAULT_TEACHER_ROLE_TEMPLATES,
   DEFAULT_SERVICE_OPTIONS,
+  DEFAULT_ADMISSION_OPTIONS,
   getTerminology,
   getServiceOptions,
+  getAdmissionOptions,
   buildFullName,
   generateMemberCredentials,
   semesterToYearLevel,
@@ -27,6 +29,7 @@ export { GitHubSyncModal } from './components/GitHubSyncModal.jsx';
 export { InstallAppModal, InstallAppButton, MobileInstallBanner } from './components/InstallAppModal.jsx';
 export { ProfileSection } from './components/ProfileSection.jsx';
 export { EmployeeDetailsForm } from './components/EmployeeDetailsForm.jsx';
+export { StudentAdmissionForm } from './components/StudentAdmissionForm.jsx';
 export {
   StatCard,
   PageHeader,

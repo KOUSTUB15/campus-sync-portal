@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { User, Save, Lock, FileText, Trash2, Briefcase, Landmark, Wallet } from 'lucide-react';
+import { User, Save, Lock, FileText, Trash2, Briefcase, Landmark, Wallet, GraduationCap, MapPin, Shield, Award } from 'lucide-react';
 import { useCampusStore } from '../StoreContext.jsx';
 import {
   getTerminology,
@@ -8,7 +8,6 @@ import {
   getStudentBatches,
   buildFullName,
   OFFICE_MODULES,
-  TEACHER_MODULES,
 } from '../initialData.js';
 import { PageHeader, FileUploadButton, DownloadFileButton, EmptyState } from './UI.jsx';
 
@@ -36,6 +35,8 @@ export function ProfileSection() {
     qualification: rec.qualification || rec.prevQualification || '',
     experience: rec.experience || rec.experienceYears || '',
     specification: rec.specification || rec.specialization || '',
+    skills: rec.skills || '',
+    careerGoal: rec.careerGoal || '',
   });
 
   const [pwdForm, setPwdForm] = useState({ current: '', next: '', confirm: '' });
@@ -67,6 +68,8 @@ export function ProfileSection() {
         qualification: form.qualification,
         experience: form.experience,
         specification: form.specification,
+        skills: form.skills,
+        careerGoal: form.careerGoal,
       };
       if (portalRole === 'student' && studentRec) {
         return { ...prev, users, students: prev.students.map((s) => (s.usn === studentRec.usn ? { ...s, ...patch } : s)) };
@@ -82,7 +85,7 @@ export function ProfileSection() {
         users,
         masterSettings: { ...prev.masterSettings, masterProfile: { ...(prev.masterSettings.masterProfile || {}), ...patch } },
       };
-    }, 'Personal details updated!');
+    }, 'Personal profile updated!');
   };
 
   const addDocument = (fileRes) => {
@@ -139,19 +142,165 @@ export function ProfileSection() {
     setPwdForm({ current: '', next: '', confirm: '' });
   };
 
+  // ==================== DEDICATED STUDENT PROFILE (NO SERVICE DETAILS, NO PAY SCALE DETAILS) ====================
+  if (portalRole === 'student' && studentRec) {
+    const studentBatches = getStudentBatches(db, studentRec);
+    const feeBal = Math.max(0, (Number(studentRec.feeTotal) || 0) - (Number(studentRec.feePaid) || 0));
+    return (
+      <div className="stack">
+        <PageHeader
+          title="My Student Profile &amp; Admission Record"
+          subtitle={`${studentRec.title ? `${studentRec.title} ` : ''}${studentRec.name} • ${terms.idLabel}: ${studentRec.idNumber || studentRec.usn} • Code: ${studentRec.memberCode || '—'}`}
+        />
+
+        <div className="grid-2">
+          <div className="card stack">
+            <div className="row" style={{ justifyContent: 'space-between' }}>
+              <div className="row"><User size={17} color="var(--accent)" /><span className="card-title">Personal Information</span></div>
+              <span className={`badge ${studentRec.isActive === false ? 'badge-danger' : 'badge-success'}`}>{studentRec.isActive === false ? 'Deactivated' : 'Active'}</span>
+            </div>
+            {(studentRec.photoDataUrl || studentRec.signatureDataUrl) && (
+              <div className="row" style={{ gap: 16 }}>
+                {studentRec.photoDataUrl && <div className="photo-preview-box" style={{ width: 96, height: 112 }}><img src={studentRec.photoDataUrl} alt="Student" /></div>}
+                {studentRec.signatureDataUrl && <div className="sig-preview-box" style={{ width: 170, height: 60 }}><img src={studentRec.signatureDataUrl} alt="Signature" /></div>}
+              </div>
+            )}
+            <div className="table-wrap">
+              <table>
+                <tbody>
+                  <tr><th>Full Name</th><td><strong>{studentRec.title ? `${studentRec.title} ` : ''}{studentRec.name}</strong></td></tr>
+                  {studentRec.localName && <tr><th>Local Language Name</th><td>{studentRec.localName}</td></tr>}
+                  {studentRec.aadharName && <tr><th>Name As On Aadhaar</th><td>{studentRec.aadharName}</td></tr>}
+                  <tr><th>{terms.idLabel} / ID Number</th><td><code>{studentRec.idNumber || studentRec.usn}</code></td></tr>
+                  <tr><th>Student Code</th><td><code>{studentRec.memberCode || '—'}</code></td></tr>
+                  <tr><th>Official College Email</th><td><strong>{studentRec.email}</strong></td></tr>
+                  <tr><th>Personal / Parent Email</th><td>{studentRec.personalEmail || '—'} / {studentRec.parentEmail || '—'}</td></tr>
+                  <tr><th>Mobile / Alt Phone</th><td>{studentRec.phone || '—'} / {studentRec.altPhone || '—'}</td></tr>
+                  <tr><th>DOB / Place of Birth</th><td>{studentRec.dob || '—'} • {studentRec.placeOfBirth || '—'}</td></tr>
+                  <tr><th>Gender / Blood / Tongue</th><td>{studentRec.gender || '—'} • {studentRec.bloodGroup || '—'} • {studentRec.motherTongue || '—'}</td></tr>
+                  <tr><th>Aadhaar / PAN / PEN No.</th><td><code>{studentRec.aadharNo || '—'}</code> • <code>{studentRec.panNo || '—'}</code> • <code>{studentRec.penNumber || '—'}</code></td></tr>
+                  <tr><th>Domicile / Nationality</th><td>{studentRec.stateOfDomicile || '—'} • {studentRec.nationality || 'Indian'}</td></tr>
+                  <tr><th>Height / Weight / Dist.</th><td>{studentRec.height || '—'} • {studentRec.weight ? `${studentRec.weight} kg` : '—'} • {studentRec.distanceFromCollege ? `${studentRec.distanceFromCollege} km` : '—'}</td></tr>
+                  <tr><th>Career Goal / Is Scholar</th><td>{studentRec.careerGoal || '—'} • Scholar: <strong>{studentRec.isScholar || 'No'}</strong></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="stack">
+            <div className="card stack">
+              <div className="row"><GraduationCap size={17} color="var(--accent)" /><span className="card-title">Admission Details</span></div>
+              <div className="table-wrap">
+                <table>
+                  <tbody>
+                    <tr><th>Admission Date &amp; Year</th><td>{studentRec.admissionDate || '—'} • {studentRec.academicYear || db.masterSettings.academicYear}</td></tr>
+                    <tr><th>{terms.deptLabel} / {terms.termLabel}</th><td><strong>{studentRec.dept}</strong> • {studentRec.semester} (Year {studentRec.academicYearLevel})</td></tr>
+                    <tr><th>Quota &amp; Admission Type</th><td>{studentRec.admissionQuota || '—'} • {studentRec.admissionType || 'Regular'}</td></tr>
+                    <tr><th>Eligibility Status</th><td><span className={`badge ${studentRec.eligibilityStatus === 'Year Back' ? 'badge-danger' : 'badge-success'}`}>{studentRec.eligibilityStatus}</span></td></tr>
+                    <tr><th>Class Batch</th><td>{studentBatches.classBatches.map((b) => b.name).join(', ') || 'Not assigned by HOD yet'}</td></tr>
+                    <tr><th>{terms.practicalLabel} Batch</th><td>{studentBatches.practicalBatches.map((b) => b.name).join(', ') || 'Not assigned by HOD yet'}</td></tr>
+                    <tr><th>Parent / Guardian</th><td>{studentRec.parentName || '—'} ({studentRec.parentPhone || '—'}) {studentRec.parentOccupation ? `• ${studentRec.parentOccupation}` : ''}</td></tr>
+                    <tr><th>RFID / Biometric No.</th><td><code>{studentRec.rfidBiometricNo || '—'}</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="card stack">
+              <div className="row"><Wallet size={17} color="var(--accent)" /><span className="card-title">Fees &amp; Insurance Details</span></div>
+              <div className="table-wrap">
+                <table>
+                  <tbody>
+                    <tr><th>Annual Fee / Paid / Balance</th><td>₹{(Number(studentRec.feeTotal) || 0).toLocaleString()} / <strong>₹{(Number(studentRec.feePaid) || 0).toLocaleString()}</strong> / <span className={`badge ${feeBal <= 0 ? 'badge-success' : 'badge-warning'}`}>₹{feeBal.toLocaleString()}</span></td></tr>
+                    <tr><th>Scholarship &amp; Receipt</th><td>{studentRec.scholarship || 'None'} • Receipt: <code>{studentRec.feeReceiptNo || '—'}</code></td></tr>
+                    <tr><th>Insurance Scheme</th><td>{studentRec.insuranceProvider || '—'} • Policy: <code>{studentRec.insurancePolicyNo || '—'}</code> {studentRec.insuranceValidUpto ? `(Valid: ${studentRec.insuranceValidUpto})` : ''}</td></tr>
+                    <tr><th>Nominee</th><td>{studentRec.insuranceNominee || '—'} {studentRec.insuranceRelation ? `(${studentRec.insuranceRelation})` : ''}</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid-2">
+          <div className="card stack">
+            <div className="row"><MapPin size={17} color="var(--accent)" /><span className="card-title">Address &amp; Experience / Skill Set</span></div>
+            <div className="card-sub"><strong>Present Address:</strong> {[studentRec.address, studentRec.city, studentRec.state, studentRec.pincode].filter(Boolean).join(', ') || '—'}</div>
+            <div className="card-sub"><strong>Permanent Address:</strong> {[studentRec.permanentAddress, studentRec.permanentCity, studentRec.permanentState, studentRec.permanentPincode].filter(Boolean).join(', ') || '—'}</div>
+            <div className="divider" />
+            <div className="card-sub"><strong>Skills:</strong> {studentRec.skills || '—'}</div>
+            <div className="card-sub"><strong>Languages:</strong> {studentRec.languagesKnown || '—'}</div>
+            <div className="card-sub"><strong>Certifications:</strong> {studentRec.certifications || '—'}</div>
+            <div className="card-sub"><strong>Internships / Experience:</strong> {studentRec.internshipsExperience || '—'}</div>
+            <div className="card-sub"><strong>Achievements:</strong> {studentRec.achievements || '—'}</div>
+          </div>
+
+          <div className="card stack">
+            <div className="row"><Award size={17} color="var(--accent)" /><span className="card-title">Prior Qualifying Examinations ({(studentRec.examinations || []).length})</span></div>
+            {(studentRec.examinations || []).length === 0 ? (
+              <EmptyState title="No Prior Examinations Recorded" message="Prior qualifying exam records entered during admission appear here." />
+            ) : (
+              <div className="table-wrap">
+                <table>
+                  <thead><tr><th>Exam</th><th>Board</th><th>Year</th><th>Marks</th><th>%</th></tr></thead>
+                  <tbody>
+                    {studentRec.examinations.map((ex) => (
+                      <tr key={ex.id}><td><strong>{ex.examName}</strong></td><td>{ex.board || '—'}</td><td>{ex.year || '—'}</td><td>{ex.obtainedMarks}/{ex.totalMarks}</td><td><span className="badge badge-success">{ex.percentage || '—'}</span></td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="grid-2">
+          <div className="card stack">
+            <div className="card-header" style={{ marginBottom: 0 }}>
+              <div className="row"><FileText size={17} color="var(--accent)" /><span className="card-title">My Admission Documents ({docs.length})</span></div>
+              <FileUploadButton label="Upload Document" onUploaded={addDocument} onError={(m) => showToast(m, 'error')} />
+            </div>
+            {docs.length === 0 ? (
+              <EmptyState title="No Documents Uploaded" message="Upload marks cards or ID proofs here." />
+            ) : (
+              <div className="stack" style={{ gap: 8 }}>
+                {docs.map((d) => (
+                  <div key={d.id} className="row" style={{ justifyContent: 'space-between', padding: 10, borderRadius: 5, background: 'var(--surface-elevated)', border: '1px solid var(--border)' }}>
+                    <div><strong>{d.docType || d.name}</strong><div className="card-sub">{d.name} • {d.uploadedAt || '—'}</div></div>
+                    <div className="row">
+                      <DownloadFileButton fileName={d.name} dataUrl={d.dataUrl} label="Download" />
+                      <button className="btn btn-sm btn-danger" onClick={() => removeDocument(d.id)}><Trash2 size={13} /></button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <form className="card stack" onSubmit={changePassword}>
+            <div className="row"><Lock size={17} color="var(--accent)" /><span className="card-title">Change My Password</span></div>
+            <div className="field"><label>Current Password</label><input type="password" className="input" value={pwdForm.current} onChange={(e) => setPwdForm({ ...pwdForm, current: e.target.value })} required /></div>
+            <div className="field"><label>New Password (min 6 characters)</label><input type="password" className="input" value={pwdForm.next} onChange={(e) => setPwdForm({ ...pwdForm, next: e.target.value })} required /></div>
+            <div className="field"><label>Confirm New Password</label><input type="password" className="input" value={pwdForm.confirm} onChange={(e) => setPwdForm({ ...pwdForm, confirm: e.target.value })} required /></div>
+            <div><button className="btn btn-primary" type="submit">Update Password</button></div>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  // ==================== EMPLOYEE PROFILE (MASTER, COLLEGE STAFF, HOD, FACULTY) ====================
   const effectiveOfficeMods = workerRec ? getWorkerEffectiveModules(db, workerRec) : [];
   const allottedSubjects = teacherRec ? db.subjects.filter((s) => s.facultyId === teacherRec.id) : [];
   const teacherModules = teacherRec ? getTeacherEffectiveModules(db, teacherRec) : [];
-  const studentBatches = studentRec ? getStudentBatches(db, studentRec) : { classBatches: [], practicalBatches: [] };
 
   return (
     <div className="stack">
       <PageHeader
-        title="My Employee / Member Profile"
+        title="My Employee Profile"
         subtitle={`${currentUser?.name} • ID: ${rec.idNumber || currentUser?.refId} • Code: ${rec.memberCode || '—'} • ${db.masterSettings.institutionName || 'Campus Portal'}`}
       />
 
-      {/* 1. PERSONAL DETAILS & IDENTITY */}
       <div className="grid-2">
         <div className="card stack">
           <div className="row"><User size={17} color="var(--accent)" /><span className="card-title">1. Identity, RFID &amp; Account Credentials</span></div>
@@ -160,7 +309,7 @@ export function ProfileSection() {
               <tbody>
                 <tr><th>Full Name</th><td><strong>{currentUser?.name}</strong></td></tr>
                 <tr><th>ID Number</th><td><code>{rec.idNumber || currentUser?.refId}</code></td></tr>
-                <tr><th>Employee / Member Code</th><td><code>{rec.memberCode || '—'}</code></td></tr>
+                <tr><th>Employee Code</th><td><code>{rec.memberCode || '—'}</code></td></tr>
                 <tr><th>College Login Email</th><td><strong>{currentUser?.email}</strong></td></tr>
                 <tr><th>Personal Email</th><td>{rec.personalEmail || '—'}</td></tr>
                 <tr><th>RFID / Biometric No.</th><td><code>{rec.rfidBiometricNo || '—'}</code></td></tr>
@@ -196,7 +345,6 @@ export function ProfileSection() {
         </form>
       </div>
 
-      {/* 2. SERVICE DETAILS, 3. BANK DETAILS, 4. PAY SCALE DETAILS */}
       <div className="grid-3">
         <div className="card stack">
           <div className="row"><Briefcase size={17} color="var(--accent)" /><span className="card-title">2. Service Details</span></div>
@@ -208,13 +356,6 @@ export function ProfileSection() {
                 <tr><th>{terms.deptLabel}</th><td>{rec.dept || currentUser?.dept || '—'}</td></tr>
                 <tr><th>Designation</th><td>{rec.designation || currentUser?.subRole || '—'}</td></tr>
                 <tr><th>User Type</th><td><span className="badge badge-info">{rec.userType || currentUser?.subRole || '—'}</span></td></tr>
-                {studentRec && (
-                  <>
-                    <tr><th>{terms.termLabel}</th><td>{studentRec.semester} (Year {studentRec.academicYearLevel})</td></tr>
-                    <tr><th>Class Batch</th><td>{studentBatches.classBatches.map((b) => b.name).join(', ') || 'Not assigned'}</td></tr>
-                    <tr><th>{terms.practicalLabel} Batch</th><td>{studentBatches.practicalBatches.map((b) => b.name).join(', ') || 'Not assigned'}</td></tr>
-                  </>
-                )}
                 {teacherRec && (
                   <>
                     <tr><th>Allotted {terms.subjectLabel}s</th><td>{allottedSubjects.map((s) => s.code).join(', ') || 'None'}</td></tr>
@@ -254,19 +395,12 @@ export function ProfileSection() {
                 <tr><th>Basic Pay</th><td><strong>{rec.basicPay !== '' && rec.basicPay !== undefined ? `₹${Number(rec.basicPay).toLocaleString()}` : '—'}</strong></td></tr>
                 <tr><th>Actual Pay</th><td><strong>{rec.actualPay !== '' && rec.actualPay !== undefined ? `₹${Number(rec.actualPay).toLocaleString()}` : '—'}</strong></td></tr>
                 <tr><th>Portal Status</th><td><span className={`badge ${rec.isActive === false ? 'badge-danger' : 'badge-success'}`}>{rec.isActive === false ? 'Deactivated' : 'Active'}</span></td></tr>
-                {studentRec && (
-                  <>
-                    <tr><th>Annual Fee</th><td>₹{(Number(studentRec.feeTotal) || 0).toLocaleString()}</td></tr>
-                    <tr><th>Fee Paid</th><td>₹{(Number(studentRec.feePaid) || 0).toLocaleString()}</td></tr>
-                  </>
-                )}
               </tbody>
             </table>
           </div>
         </div>
       </div>
 
-      {/* DOCUMENTS & PASSWORD */}
       <div className="grid-2">
         <div className="card stack">
           <div className="card-header" style={{ marginBottom: 0 }}>
@@ -274,7 +408,7 @@ export function ProfileSection() {
             <FileUploadButton label="Upload Document" onUploaded={addDocument} onError={(m) => showToast(m, 'error')} />
           </div>
           {docs.length === 0 ? (
-            <EmptyState title="No Documents Uploaded" message="ID proofs, qualification certificates, or admission files attached to your record appear here." />
+            <EmptyState title="No Documents Uploaded" message="ID proofs or qualification documents attached to your record appear here." />
           ) : (
             <div className="stack" style={{ gap: 8 }}>
               {docs.map((d) => (

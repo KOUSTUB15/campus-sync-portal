@@ -7,6 +7,7 @@ import {
   PageHeader,
   EmptyState,
   EmployeeDetailsForm,
+  StudentAdmissionForm,
   DownloadFileButton,
   exportToCSV,
 } from '@campus/shared-core';
@@ -14,7 +15,7 @@ import {
 export default function PeopleManager() {
   const { db, updateDb } = useCampusStore();
   const terms = getTerminology(db);
-  const [subTab, setSubTab] = useState('teachers');
+  const [subTab, setSubTab] = useState('students');
   const [search, setSearch] = useState('');
   const [editingTeacher, setEditingTeacher] = useState(null);
   const [editingStudent, setEditingStudent] = useState(null);
@@ -65,7 +66,7 @@ export default function PeopleManager() {
       id: `USR-${usn}`,
       refId: usn,
       portal: 'student',
-      subRole: record.userType || 'Student',
+      subRole: 'Student',
       name: record.name,
       email: record.email,
       password: record.password,
@@ -77,7 +78,7 @@ export default function PeopleManager() {
       ...prev,
       students: editingStudent ? prev.students.map((s) => (s.usn === usn ? record : s)) : [record, ...prev.students],
       users: [...prev.users.filter((u) => !(u.refId === usn && u.portal === 'student')), userAccount],
-    }), editingStudent ? `Updated Student ${record.name}!` : `Added Student ${record.name} (${record.memberCode})!`);
+    }), editingStudent ? `Updated Student ${record.name}!` : `Admitted Student ${record.name} (${record.memberCode})!`);
     setEditingStudent(null);
   };
 
@@ -134,10 +135,61 @@ export default function PeopleManager() {
   };
 
   const exportDirectory = () => {
-    const list = subTab === 'teachers' ? db.teachers : subTab === 'students' ? db.students : db.officeWorkers;
+    if (subTab === 'students') {
+      if (!db.students.length) return;
+      exportToCSV('students-admission-directory.csv', db.students.map((s) => ({
+        ID_Number: s.idNumber || s.usn,
+        Student_Code: s.memberCode || '',
+        Title: s.title || '',
+        First_Name: s.firstName || '',
+        Middle_Name: s.middleName || '',
+        Last_Name: s.lastName || '',
+        Local_Name: s.localName || '',
+        Aadhaar_Name: s.aadharName || '',
+        Gender: s.gender || '',
+        Mobile: s.phone || '',
+        Phone: s.altPhone || '',
+        Personal_Email: s.personalEmail || '',
+        Parent_Email: s.parentEmail || '',
+        Official_Email: s.email || '',
+        DOB: s.dob || '',
+        Place_Of_Birth: s.placeOfBirth || '',
+        Marital_Status: s.maritalStatus || '',
+        Mother_Tongue: s.motherTongue || '',
+        Blood_Group: s.bloodGroup || '',
+        ID_Mark_1: s.identificationMark1 || '',
+        ID_Mark_2: s.identificationMark2 || '',
+        Occupation: s.occupation || '',
+        Nationality: s.nationality || '',
+        Aadhaar_No: s.aadharNo || '',
+        PAN_No: s.panNo || '',
+        Domicile_State: s.stateOfDomicile || '',
+        Career_Goal: s.careerGoal || '',
+        Height: s.height || '',
+        Weight_kg: s.weight || '',
+        Distance_km: s.distanceFromCollege || '',
+        PEN_Number: s.penNumber || '',
+        Is_Scholar: s.isScholar || '',
+        Admission_Date: s.admissionDate || '',
+        Department: s.dept || '',
+        Semester: s.semester || '',
+        Quota: s.admissionQuota || '',
+        Admission_Type: s.admissionType || '',
+        Parent_Name: s.parentName || '',
+        Parent_Phone: s.parentPhone || '',
+        Fee_Total: s.feeTotal ?? 0,
+        Fee_Paid: s.feePaid ?? 0,
+        Scholarship: s.scholarship || '',
+        Insurance_Policy: s.insurancePolicyNo || '',
+        Skills: s.skills || '',
+        Status: s.isActive === false ? 'Deactivated' : 'Active',
+      })));
+      return;
+    }
+    const list = subTab === 'teachers' ? db.teachers : db.officeWorkers;
     if (!list.length) return;
     exportToCSV(`${subTab}-employee-directory.csv`, list.map((x) => ({
-      ID_Number: x.idNumber || x.usn || x.id,
+      ID_Number: x.idNumber || x.id,
       Code: x.memberCode || '',
       First_Name: x.firstName || '',
       Middle_Name: x.middleName || '',
@@ -173,9 +225,9 @@ export default function PeopleManager() {
 
   const q = search.trim().toLowerCase();
 
-  const renderDirectoryTable = (entityType, list, onEdit) => {
+  const renderEmployeeTable = (entityType, list, onEdit) => {
     const filtered = list.filter((x) =>
-      `${x.idNumber || x.usn || x.id} ${x.memberCode || ''} ${x.name} ${x.email} ${x.dept} ${x.designation || ''} ${x.rfidBiometricNo || ''} ${x.aadharNo || ''}`
+      `${x.idNumber || x.id} ${x.memberCode || ''} ${x.name} ${x.email} ${x.dept} ${x.designation || ''} ${x.rfidBiometricNo || ''} ${x.aadharNo || ''}`
         .toLowerCase()
         .includes(q)
     );
@@ -198,9 +250,9 @@ export default function PeopleManager() {
           </thead>
           <tbody>
             {filtered.map((item) => {
-              const refId = entityType === 'student' ? item.usn : item.id;
+              const refId = item.id;
               const active = item.isActive !== false;
-              const docs = entityType === 'student' ? (item.admissionDocs || item.documents || []) : (item.documents || []);
+              const docs = item.documents || [];
               return (
                 <tr key={refId}>
                   <td>
@@ -222,7 +274,7 @@ export default function PeopleManager() {
                   <td>
                     <strong>{item.designation || item.role || '—'}</strong> <span className="badge badge-info">{item.userType || item.subRole || '—'}</span>
                     <div className="card-sub">{item.staffCategory || '—'} • {item.appointmentType || '—'}</div>
-                    <div className="card-sub">{item.dept} {entityType === 'student' ? `• ${item.semester}` : ''}</div>
+                    <div className="card-sub">{item.dept}</div>
                   </td>
                   <td>
                     <div>{item.bankName || '—'} {item.ifscNo ? `(${item.ifscNo})` : ''}</div>
@@ -255,44 +307,134 @@ export default function PeopleManager() {
     );
   };
 
+  const renderStudentTable = () => {
+    const filtered = db.students.filter((s) =>
+      `${s.idNumber || s.usn} ${s.memberCode || ''} ${s.name} ${s.email} ${s.dept} ${s.semester} ${s.penNumber || ''} ${s.aadharNo || ''}`
+        .toLowerCase()
+        .includes(q)
+    );
+    if (filtered.length === 0) {
+      return <EmptyState title="No Students Admitted Yet" message="Use the Student Information & Admission form above to admit a student." />;
+    }
+    return (
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>{terms.idLabel} &amp; Code</th>
+              <th>Personal Details</th>
+              <th>Admission Details</th>
+              <th>Fees Details</th>
+              <th>Official Email &amp; Password</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((s) => {
+              const active = s.isActive !== false;
+              const docs = s.admissionDocs || s.documents || [];
+              const bal = Math.max(0, (Number(s.feeTotal) || 0) - (Number(s.feePaid) || 0));
+              return (
+                <tr key={s.usn}>
+                  <td>
+                    <code>{s.idNumber || s.usn}</code>
+                    {s.memberCode && <div className="card-sub" style={{ marginTop: 2 }}>Code: <code>{s.memberCode}</code></div>}
+                  </td>
+                  <td>
+                    <div className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
+                      {s.photoDataUrl && <img src={s.photoDataUrl} alt={s.name} className="stu-avatar-sm" />}
+                      <div>
+                        <strong>{s.title ? `${s.title} ` : ''}{s.name}</strong>
+                        <div className="card-sub">{s.phone} {s.bloodGroup ? `• ${s.bloodGroup}` : ''} {s.gender ? `• ${s.gender}` : ''}</div>
+                        {(s.penNumber || s.aadharNo) && (
+                          <div className="card-sub">PEN: {s.penNumber || '—'} • Aadhaar: {s.aadharNo || '—'}</div>
+                        )}
+                        {docs.length > 0 && (
+                          <div className="row" style={{ marginTop: 4 }}>
+                            {docs.map((d) => <DownloadFileButton key={d.id} fileName={d.name} dataUrl={d.dataUrl} label={(d.docType || d.name).slice(0, 12)} />)}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </td>
+                  <td>
+                    <strong>{s.dept} &middot; {s.semester}</strong>
+                    <div className="card-sub">{s.admissionQuota || '—'} • {s.admissionType || 'Regular'}</div>
+                    <div className="card-sub">
+                      <span className={`badge ${s.eligibilityStatus === 'Year Back' ? 'badge-danger' : 'badge-success'}`}>{s.eligibilityStatus}</span>
+                      {s.isScholar === 'Yes' && <span className="badge badge-info" style={{ marginLeft: 4 }}>Scholar</span>}
+                    </div>
+                  </td>
+                  <td>
+                    <div>Paid: <strong>₹{(Number(s.feePaid) || 0).toLocaleString()}</strong> / ₹{(Number(s.feeTotal) || 0).toLocaleString()}</div>
+                    <div className="card-sub">Balance: <span className={`badge ${bal <= 0 ? 'badge-success' : 'badge-warning'}`}>₹{bal.toLocaleString()}</span></div>
+                  </td>
+                  <td>
+                    <div>{s.email}</div>
+                    <div className="card-sub">Pass: <code>{s.password}</code></div>
+                  </td>
+                  <td>
+                    <div className="status-bar" style={{ minWidth: 140 }}>
+                      <button type="button" className={`status-bar-btn ${active ? 'active-on' : ''}`} style={{ padding: '4px 6px', fontSize: 11 }} onClick={() => toggleActiveStatus('student', s.usn, true)}>
+                        <CheckCircle2 size={12} /> Active
+                      </button>
+                      <button type="button" className={`status-bar-btn ${!active ? 'active-off' : ''}`} style={{ padding: '4px 6px', fontSize: 11 }} onClick={() => toggleActiveStatus('student', s.usn, false)}>
+                        <XCircle size={12} /> Off
+                      </button>
+                    </div>
+                  </td>
+                  <td className="row">
+                    <button className="btn btn-sm" onClick={() => setEditingStudent(s)}><Edit3 size={13} /></button>
+                    <button className="btn btn-sm btn-danger" onClick={() => deleteRecord('student', s.usn)}><Trash2 size={13} /></button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    );
+  };
+
   return (
     <div className="stack">
       <PageHeader
-        title="Employee &amp; Student 4-Section Directory"
-        subtitle="Unified Personal, Service (customizable), Bank, and Pay Scale details with auto-issued College Email, Default Password, ID Number &amp; Code."
+        title="Students Admission &amp; Employee Directory"
+        subtitle="Dedicated Student Information &amp; Admission module for Students, plus 4-Section Employee Details (Personal, Service, Bank, Pay Scale) for Teachers &amp; Office Workers."
         actions={
           <div className="row">
             <Search size={15} color="var(--text-muted)" />
-            <input className="input" style={{ width: 220 }} placeholder={`Search name, ${terms.idLabel}, code, RFID...`} value={search} onChange={(e) => setSearch(e.target.value)} />
+            <input className="input" style={{ width: 220 }} placeholder={`Search name, ${terms.idLabel}, PEN, code...`} value={search} onChange={(e) => setSearch(e.target.value)} />
             <button className="btn btn-sm" onClick={exportDirectory}><Download size={14} /> Export CSV</button>
           </div>
         }
       />
 
       <div className="tabs">
+        <button className={`tab-btn ${subTab === 'students' ? 'active' : ''}`} onClick={() => setSubTab('students')}>Students Admission ({db.students.length})</button>
         <button className={`tab-btn ${subTab === 'teachers' ? 'active' : ''}`} onClick={() => setSubTab('teachers')}>Teachers &amp; HOD ({db.teachers.length})</button>
         <button className={`tab-btn ${subTab === 'workers' ? 'active' : ''}`} onClick={() => setSubTab('workers')}>Office Workers ({db.officeWorkers.length})</button>
-        <button className={`tab-btn ${subTab === 'students' ? 'active' : ''}`} onClick={() => setSubTab('students')}>Students ({db.students.length})</button>
       </div>
+
+      {subTab === 'students' && (
+        <div className="stack">
+          <StudentAdmissionForm editingRecord={editingStudent} onSaved={handleSaveStudent} onCancelEdit={() => setEditingStudent(null)} />
+          <div className="card">{renderStudentTable()}</div>
+        </div>
+      )}
 
       {subTab === 'teachers' && (
         <div className="stack">
           <EmployeeDetailsForm entityType="teacher" editingRecord={editingTeacher} onSaved={handleSaveTeacher} onCancelEdit={() => setEditingTeacher(null)} />
-          <div className="card">{renderDirectoryTable('teacher', db.teachers, setEditingTeacher)}</div>
+          <div className="card">{renderEmployeeTable('teacher', db.teachers, setEditingTeacher)}</div>
         </div>
       )}
 
       {subTab === 'workers' && (
         <div className="stack">
           <EmployeeDetailsForm entityType="office" editingRecord={editingWorker} onSaved={handleSaveWorker} onCancelEdit={() => setEditingWorker(null)} />
-          <div className="card">{renderDirectoryTable('office', db.officeWorkers, setEditingWorker)}</div>
-        </div>
-      )}
-
-      {subTab === 'students' && (
-        <div className="stack">
-          <EmployeeDetailsForm entityType="student" editingRecord={editingStudent} onSaved={handleSaveStudent} onCancelEdit={() => setEditingStudent(null)} />
-          <div className="card">{renderDirectoryTable('student', db.students, setEditingStudent)}</div>
+          <div className="card">{renderEmployeeTable('office', db.officeWorkers, setEditingWorker)}</div>
         </div>
       )}
     </div>

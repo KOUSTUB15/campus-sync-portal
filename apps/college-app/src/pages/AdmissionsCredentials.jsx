@@ -7,6 +7,7 @@ import {
   PageHeader,
   EmptyState,
   EmployeeDetailsForm,
+  StudentAdmissionForm,
   DownloadFileButton,
 } from '@campus/shared-core';
 
@@ -35,7 +36,7 @@ export default function AdmissionsCredentials() {
       id: `USR-${usn}`,
       refId: usn,
       portal: 'student',
-      subRole: record.userType || 'Student',
+      subRole: 'Student',
       name: record.name,
       email: record.email,
       password: record.password,
@@ -47,7 +48,7 @@ export default function AdmissionsCredentials() {
       ...prev,
       students: editingStudent ? prev.students.map((s) => (s.usn === usn ? record : s)) : [record, ...prev.students],
       users: [...prev.users.filter((u) => !(u.refId === usn && u.portal === 'student')), userObj],
-    }), editingStudent ? 'Student record updated!' : `Student ${record.name} admitted & credentials issued!`);
+    }), editingStudent ? 'Student admission record updated!' : `Student ${record.name} admitted & credentials issued!`);
     setEditingStudent(null);
   };
 
@@ -134,20 +135,68 @@ export default function AdmissionsCredentials() {
 
   const q = search.trim().toLowerCase();
 
-  const renderTable = (entityType, list, onEdit) => {
-    const filtered = list.filter((x) =>
-      `${x.idNumber || x.usn || x.id} ${x.memberCode || ''} ${x.name} ${x.email} ${x.dept} ${x.designation || ''}`.toLowerCase().includes(q)
+  const renderStudentTable = () => {
+    const filtered = db.students.filter((s) =>
+      `${s.idNumber || s.usn} ${s.memberCode || ''} ${s.name} ${s.email} ${s.dept} ${s.penNumber || ''}`.toLowerCase().includes(q)
     );
-    if (!filtered.length) return <EmptyState title="No Records Yet" message="Complete the 4-section form above to register and issue credentials." />;
+    if (!filtered.length) return <EmptyState title="No Students Admitted Yet" message="Complete the Student Admission form above to admit students." />;
+    return (
+      <div className="table-wrap">
+        <table>
+          <thead><tr><th>{terms.idLabel} &amp; Code</th><th>Personal Details</th><th>Admission Details</th><th>Fees</th><th>Official Login</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody>
+            {filtered.map((s) => {
+              const active = s.isActive !== false;
+              const docs = s.admissionDocs || s.documents || [];
+              return (
+                <tr key={s.usn}>
+                  <td><code>{s.idNumber || s.usn}</code>{s.memberCode && <div className="card-sub">Code: <code>{s.memberCode}</code></div>}</td>
+                  <td>
+                    <div className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
+                      {s.photoDataUrl && <img src={s.photoDataUrl} alt={s.name} className="stu-avatar-sm" />}
+                      <div>
+                        <strong>{s.title ? `${s.title} ` : ''}{s.name}</strong>
+                        <div className="card-sub">{s.phone} • PEN: {s.penNumber || '—'}</div>
+                        {docs.length > 0 && <div className="row" style={{ marginTop: 4 }}>{docs.map((d) => <DownloadFileButton key={d.id} fileName={d.name} dataUrl={d.dataUrl} label={(d.docType || d.name).slice(0, 10)} />)}</div>}
+                      </div>
+                    </div>
+                  </td>
+                  <td><strong>{s.dept} &middot; {s.semester}</strong><div className="card-sub">{s.admissionQuota || '—'} • {s.admissionType || 'Regular'}</div></td>
+                  <td>Paid ₹{(Number(s.feePaid) || 0).toLocaleString()} / ₹{(Number(s.feeTotal) || 0).toLocaleString()}</td>
+                  <td><div>{s.email}</div><div className="card-sub">Pass: <code>{s.password}</code></div></td>
+                  <td>
+                    <div className="status-bar" style={{ minWidth: 130 }}>
+                      <button type="button" className={`status-bar-btn ${active ? 'active-on' : ''}`} style={{ padding: '4px 6px', fontSize: 11 }} onClick={() => toggleActive('student', s.usn, true)}><CheckCircle2 size={12} /> On</button>
+                      <button type="button" className={`status-bar-btn ${!active ? 'active-off' : ''}`} style={{ padding: '4px 6px', fontSize: 11 }} onClick={() => toggleActive('student', s.usn, false)}><XCircle size={12} /> Off</button>
+                    </div>
+                  </td>
+                  <td className="row">
+                    <button className="btn btn-sm" onClick={() => setEditingStudent(s)}><Edit3 size={13} /></button>
+                    <button className="btn btn-sm btn-danger" onClick={() => deleteRec('student', s.usn)}><Trash2 size={13} /></button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    );
+  };
+
+  const renderEmployeeTable = (entityType, list, onEdit) => {
+    const filtered = list.filter((x) =>
+      `${x.idNumber || x.id} ${x.memberCode || ''} ${x.name} ${x.email} ${x.dept} ${x.designation || ''}`.toLowerCase().includes(q)
+    );
+    if (!filtered.length) return <EmptyState title="No Records Yet" message="Complete the 4-section Employee Details form above." />;
     return (
       <div className="table-wrap">
         <table>
           <thead><tr><th>ID &amp; Code</th><th>Personal</th><th>Service</th><th>Bank &amp; Pay</th><th>College Login</th><th>Status</th><th>Actions</th></tr></thead>
           <tbody>
             {filtered.map((item) => {
-              const refId = entityType === 'student' ? item.usn : item.id;
+              const refId = item.id;
               const active = item.isActive !== false;
-              const docs = entityType === 'student' ? (item.admissionDocs || item.documents || []) : (item.documents || []);
+              const docs = item.documents || [];
               return (
                 <tr key={refId}>
                   <td><code>{item.idNumber || refId}</code>{item.memberCode && <div className="card-sub">Code: <code>{item.memberCode}</code></div>}</td>
@@ -160,7 +209,7 @@ export default function AdmissionsCredentials() {
                   <td><div>{item.bankName || '—'}</div><div className="card-sub">Basic: {item.basicPay !== '' && item.basicPay !== undefined ? `₹${Number(item.basicPay).toLocaleString()}` : '—'} • Actual: {item.actualPay !== '' && item.actualPay !== undefined ? `₹${Number(item.actualPay).toLocaleString()}` : '—'}</div></td>
                   <td><div>{item.email}</div><div className="card-sub">Pass: <code>{item.password}</code></div></td>
                   <td>
-                    <div className="status-bar" style={{ minWidth: 140 }}>
+                    <div className="status-bar" style={{ minWidth: 130 }}>
                       <button type="button" className={`status-bar-btn ${active ? 'active-on' : ''}`} style={{ padding: '4px 6px', fontSize: 11 }} onClick={() => toggleActive(entityType, refId, true)}><CheckCircle2 size={12} /> On</button>
                       <button type="button" className={`status-bar-btn ${!active ? 'active-off' : ''}`} style={{ padding: '4px 6px', fontSize: 11 }} onClick={() => toggleActive(entityType, refId, false)}><XCircle size={12} /> Off</button>
                     </div>
@@ -181,38 +230,38 @@ export default function AdmissionsCredentials() {
   return (
     <div className="stack">
       <PageHeader
-        title="Admissions, Staff &amp; 4-Section Employee Records"
-        subtitle="Manage Students, Teachers, and Office Workers with Personal, Service (customizable), Bank, and Pay Scale details plus auto-issued ID, Code &amp; College Login."
+        title="Student Admissions &amp; Employee Records"
+        subtitle="100% Student-based Admission form for Students; 4-section Employee Details (Personal, Service, Bank, Pay Scale) for Teachers &amp; Office Workers."
         actions={
           <div className="row">
             <Search size={15} color="var(--text-muted)" />
-            <input className="input" style={{ width: 210 }} placeholder={`Search name, ${terms.idLabel}, code...`} value={search} onChange={(e) => setSearch(e.target.value)} />
+            <input className="input" style={{ width: 210 }} placeholder={`Search name, ${terms.idLabel}, PEN, code...`} value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
         }
       />
 
       <div className="tabs">
-        <button className={`tab-btn ${subTab === 'students' ? 'active' : ''}`} onClick={() => setSubTab('students')}>Students ({db.students.length})</button>
+        <button className={`tab-btn ${subTab === 'students' ? 'active' : ''}`} onClick={() => setSubTab('students')}>Students Admission ({db.students.length})</button>
         <button className={`tab-btn ${subTab === 'teachers' ? 'active' : ''}`} onClick={() => setSubTab('teachers')}>Teachers &amp; HOD ({db.teachers.length})</button>
         <button className={`tab-btn ${subTab === 'workers' ? 'active' : ''}`} onClick={() => setSubTab('workers')}>Office Workers ({db.officeWorkers.length})</button>
       </div>
 
       {subTab === 'students' && (
         <div className="stack">
-          <EmployeeDetailsForm entityType="student" editingRecord={editingStudent} onSaved={handleSaveStudent} onCancelEdit={() => setEditingStudent(null)} />
-          <div className="card">{renderTable('student', db.students, setEditingStudent)}</div>
+          <StudentAdmissionForm editingRecord={editingStudent} onSaved={handleSaveStudent} onCancelEdit={() => setEditingStudent(null)} />
+          <div className="card">{renderStudentTable()}</div>
         </div>
       )}
       {subTab === 'teachers' && (
         <div className="stack">
           <EmployeeDetailsForm entityType="teacher" editingRecord={editingTeacher} onSaved={handleSaveTeacher} onCancelEdit={() => setEditingTeacher(null)} />
-          <div className="card">{renderTable('teacher', db.teachers, setEditingTeacher)}</div>
+          <div className="card">{renderEmployeeTable('teacher', db.teachers, setEditingTeacher)}</div>
         </div>
       )}
       {subTab === 'workers' && (
         <div className="stack">
           <EmployeeDetailsForm entityType="office" editingRecord={editingWorker} onSaved={handleSaveWorker} onCancelEdit={() => setEditingWorker(null)} />
-          <div className="card">{renderTable('office', db.officeWorkers, setEditingWorker)}</div>
+          <div className="card">{renderEmployeeTable('office', db.officeWorkers, setEditingWorker)}</div>
         </div>
       )}
     </div>

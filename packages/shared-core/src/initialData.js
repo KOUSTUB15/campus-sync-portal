@@ -187,8 +187,17 @@ export const DEFAULT_SERVICE_OPTIONS = {
   ],
 };
 
+
+export const DEFAULT_ADMISSION_OPTIONS = {
+  admissionQuotas: ['Govt / CET / NEET', 'Management', 'NRI', 'Scholarship', 'Sports / Defense', 'General Merit'],
+  admissionTypes: ['Regular Admission', 'Lateral Entry', 'Transfer Admission', 'Readmission', 'Spot Admission'],
+  motherTongues: ['Kannada', 'Marathi', 'Hindi', 'English', 'Telugu', 'Tamil', 'Malayalam', 'Konkani', 'Urdu', 'Gujarati', 'Other'],
+  nationalities: ['Indian', 'NRI', 'Foreign National', 'OCI'],
+  careerGoals: ['Higher Studies (M.Tech / MD / MS / MBA)', 'Software / Core Industry Placement', 'Clinical Practice / Hospital Residency', 'Civil Services / Govt Sector', 'Entrepreneurship / Startup', 'Research & Academia', 'Other'],
+};
+
 export const EMPTY_DB = {
-  version: '9.0.0',
+  version: '10.0.0',
   initialized: false,
   masterSettings: {
     institutionName: '',
@@ -209,6 +218,7 @@ export const EMPTY_DB = {
     passPercent: 40,
     maxMarks: 100,
     serviceOptions: { ...DEFAULT_SERVICE_OPTIONS },
+    admissionOptions: { ...DEFAULT_ADMISSION_OPTIONS },
     masterProfile: {
       dob: '',
       gender: '',
@@ -450,4 +460,15 @@ export function generateMemberCredentials(db, entityType, draft = {}) {
   }
 
   return { idNumber, memberCode, collegeEmail, defaultPassword };
+}
+
+export function getAdmissionOptions(db) {
+  const saved = db?.masterSettings?.admissionOptions || {};
+  return {
+    admissionQuotas: Array.isArray(saved.admissionQuotas) && saved.admissionQuotas.length ? saved.admissionQuotas : DEFAULT_ADMISSION_OPTIONS.admissionQuotas,
+    admissionTypes: Array.isArray(saved.admissionTypes) && saved.admissionTypes.length ? saved.admissionTypes : DEFAULT_ADMISSION_OPTIONS.admissionTypes,
+    motherTongues: Array.isArray(saved.motherTongues) && saved.motherTongues.length ? saved.motherTongues : DEFAULT_ADMISSION_OPTIONS.motherTongues,
+    nationalities: Array.isArray(saved.nationalities) && saved.nationalities.length ? saved.nationalities : DEFAULT_ADMISSION_OPTIONS.nationalities,
+    careerGoals: Array.isArray(saved.careerGoals) && saved.careerGoals.length ? saved.careerGoals : DEFAULT_ADMISSION_OPTIONS.careerGoals,
+  };
 }
