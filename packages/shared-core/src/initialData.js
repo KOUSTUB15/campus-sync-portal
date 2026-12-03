@@ -136,8 +136,59 @@ export const DEFAULT_TEACHER_ROLE_TEMPLATES = [
   },
 ];
 
+
+export const DEFAULT_SERVICE_OPTIONS = {
+  staffCategories: [
+    'Teaching Staff',
+    'Non-Teaching Staff',
+    'Administrative Staff',
+    'Support Staff',
+    'Technical / Lab Staff',
+    'Clinical Staff',
+    'Student / Learner',
+  ],
+  appointmentTypes: [
+    'Permanent',
+    'Regular',
+    'Contractual',
+    'Probation',
+    'Visiting',
+    'Ad-Hoc',
+    'Guest',
+    'Regular Admission',
+    'Lateral Entry',
+    'Transfer',
+  ],
+  designations: [
+    'HOD',
+    'Professor',
+    'Associate Professor',
+    'Assistant Professor',
+    'Lecturer',
+    'Lab / Practical Instructor',
+    'College Admin',
+    'Accountant',
+    'Clerk',
+    'Librarian',
+    'Peon',
+    'Student',
+    'Research Scholar',
+    'Intern',
+  ],
+  userTypes: [
+    'HOD',
+    'Faculty',
+    'College Admin',
+    'Accountant',
+    'Peon',
+    'Clerk',
+    'Librarian',
+    'Student',
+  ],
+};
+
 export const EMPTY_DB = {
-  version: '8.0.0',
+  version: '9.0.0',
   initialized: false,
   masterSettings: {
     institutionName: '',
@@ -157,6 +208,7 @@ export const EMPTY_DB = {
     minAttendancePercent: 75,
     passPercent: 40,
     maxMarks: 100,
+    serviceOptions: { ...DEFAULT_SERVICE_OPTIONS },
     masterProfile: {
       dob: '',
       gender: '',
@@ -313,4 +365,89 @@ export function getStudentBatches(db, student) {
 
 export function isReplacementActive(rep) {
   return Boolean(rep && rep.status === 'Active' && !rep.returnedAt);
+}
+
+export function getServiceOptions(db) {
+  const saved = db?.masterSettings?.serviceOptions || {};
+  return {
+    staffCategories: Array.isArray(saved.staffCategories) && saved.staffCategories.length ? saved.staffCategories : DEFAULT_SERVICE_OPTIONS.staffCategories,
+    appointmentTypes: Array.isArray(saved.appointmentTypes) && saved.appointmentTypes.length ? saved.appointmentTypes : DEFAULT_SERVICE_OPTIONS.appointmentTypes,
+    designations: Array.isArray(saved.designations) && saved.designations.length ? saved.designations : DEFAULT_SERVICE_OPTIONS.designations,
+    userTypes: Array.isArray(saved.userTypes) && saved.userTypes.length ? saved.userTypes : DEFAULT_SERVICE_OPTIONS.userTypes,
+  };
+}
+
+export function buildFullName(record) {
+  const parts = [record?.firstName, record?.middleName, record?.lastName].map((x) => (x || '').trim()).filter(Boolean);
+  if (parts.length) return parts.join(' ');
+  return (record?.name || '').trim();
+}
+
+export function generateMemberCredentials(db, entityType, draft = {}) {
+  const instCodeRaw = (db?.masterSettings?.institutionCode || db?.masterSettings?.institutionName || 'CAMPUS')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .toUpperCase();
+  const instCode = (instCodeRaw.slice(0, 6) || 'CMP');
+  const instDomain = (instCodeRaw.toLowerCase().slice(0, 12) || 'campus') + '.edu.in';
+
+  const yearMatch = String(db?.masterSettings?.academicYear || '2026').match(/\d{4}/);
+  const year = yearMatch ? yearMatch[0] : String(new Date().getFullYear());
+
+  const deptRaw = (draft.dept || (entityType === 'office' ? 'OFF' : 'GEN')).replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  const deptCode = deptRaw.slice(0, 4) || 'GEN';
+
+  const typePrefix = entityType === 'teacher' ? 'TCH' : entityType === 'office' ? 'OFF' : 'STU';
+  const desigRaw = (draft.designation || draft.userType || typePrefix).replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  const desigShort = desigRaw.slice(0, 3) || typePrefix;
+
+  const list = entityType === 'teacher' ? (db?.teachers || []) : entityType === 'office' ? (db?.officeWorkers || []) : (db?.students || []);
+  let seqNum = list.length + 1;
+
+  // Ensure unique ID Number
+  const existingIds = new Set([
+    ...(db?.teachers || []).map((t) => String(t.idNumber || t.id || '').toUpperCase()),
+    ...(db?.officeWorkers || []).map((w) => String(w.idNumber || w.id || '').toUpperCase()),
+    ...(db?.students || []).map((s) => String(s.idNumber || s.usn || '').toUpperCase()),
+  ]);
+
+  let idNumber = '';
+  let memberCode = '';
+  for (let i = 0; i < 500; i++) {
+    const seq = String(seqNum + i).padStart(3, '0');
+    const candId = `${instCode}-${year}-${deptCode}-${typePrefix}-${seq}`;
+    if (!existingIds.has(candId)) {
+      idNumber = candId;
+      memberCode = `${typePrefix}-${deptCode}-${desigShort}-${seq}`;
+      break;
+    }
+  }
+  if (!idNumber) {
+    const fallbackSeq = String(Date.now()).slice(-4);
+    idNumber = `${instCode}-${year}-${deptCode}-${typePrefix}-${fallbackSeq}`;
+    memberCode = `${typePrefix}-${deptCode}-${desigShort}-${fallbackSeq}`;
+  }
+
+  const firstClean = (draft.firstName || 'user').trim().toLowerCase().replace(/[^a-z0-9]/g, '') || 'user';
+  const lastClean = (draft.lastName || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+  const baseHandle = [firstClean, lastClean, deptCode.toLowerCase()].filter(Boolean).join('.');
+
+  const existingEmails = new Set((db?.users || []).map((u) => (u.email || '').toLowerCase()));
+  let collegeEmail = `${baseHandle}@${instDomain}`;
+  let suffix = 1;
+  while (existingEmails.has(collegeEmail.toLowerCase())) {
+    collegeEmail = `${baseHandle}${suffix}@${instDomain}`;
+    suffix += 1;
+  }
+
+  // Default password derived from First Name + DOB year / last 4 digits of phone / academic year
+  const firstCap = firstClean.charAt(0).toUpperCase() + firstClean.slice(1, 8);
+  const phoneDigits = String(draft.phone || '').replace(/\D/g, '');
+  const dobYear = draft.dob ? String(draft.dob).slice(0, 4) : '';
+  const tail = dobYear || (phoneDigits.length >= 4 ? phoneDigits.slice(-4) : year);
+  let defaultPassword = `${firstCap}@${tail}`;
+  if (defaultPassword.length < 6) {
+    defaultPassword = `${firstCap}@${year}`;
+  }
+
+  return { idNumber, memberCode, collegeEmail, defaultPassword };
 }

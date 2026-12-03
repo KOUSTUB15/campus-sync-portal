@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Save, Plus, Trash2, Edit3 } from 'lucide-react';
-import { useCampusStore, EDUCATION_FIELDS, getTerminology, PageHeader, EmptyState } from '@campus/shared-core';
+import { useCampusStore, EDUCATION_FIELDS, getTerminology, getServiceOptions, PageHeader, EmptyState } from '@campus/shared-core';
 
 export default function InstitutionSettings() {
   const { db, updateDb } = useCampusStore();
@@ -14,6 +14,33 @@ export default function InstitutionSettings() {
   });
   const [deptForm, setDeptForm] = useState({ code: '', name: '' });
   const [editDeptId, setEditDeptId] = useState(null);
+  const serviceOpts = getServiceOptions(db);
+  const [optDraft, setOptDraft] = useState({ staffCategories: '', appointmentTypes: '', designations: '', userTypes: '' });
+
+  const addServiceOpt = (key) => {
+    const val = (optDraft[key] || '').trim();
+    if (!val) return;
+    const list = serviceOpts[key] || [];
+    if (list.some((x) => x.toLowerCase() === val.toLowerCase())) return;
+    updateDb((prev) => ({
+      ...prev,
+      masterSettings: {
+        ...prev.masterSettings,
+        serviceOptions: { ...getServiceOptions(prev), [key]: [...list, val] },
+      },
+    }), `Added "${val}" to Service Details options`);
+    setOptDraft((p) => ({ ...p, [key]: '' }));
+  };
+
+  const removeServiceOpt = (key, val) => {
+    updateDb((prev) => ({
+      ...prev,
+      masterSettings: {
+        ...prev.masterSettings,
+        serviceOptions: { ...getServiceOptions(prev), [key]: (getServiceOptions(prev)[key] || []).filter((x) => x !== val) },
+      },
+    }), `Removed "${val}"`);
+  };
 
   const applyFieldPreset = (fieldKey) => {
     const preset = EDUCATION_FIELDS[fieldKey] || EDUCATION_FIELDS.Engineering;
@@ -174,6 +201,40 @@ export default function InstitutionSettings() {
             </table>
           </div>
         )}
+      </div>
+
+      <div className="card stack">
+        <div className="card-title">Customizable Service Details Lists (Staff Category, Appointment Type, Designation, User Type)</div>
+        <div className="card-sub">Add or remove options used in the 4-section Employee / Student registration forms across Master &amp; College portals.</div>
+        <div className="grid-2">
+          {[
+            { key: 'staffCategories', label: 'Staff Categories' },
+            { key: 'appointmentTypes', label: 'Appointment Types' },
+            { key: 'designations', label: 'Designations' },
+            { key: 'userTypes', label: 'User Types' },
+          ].map(({ key, label }) => (
+            <div key={key} className="emp-section stack" style={{ gap: 8 }}>
+              <strong>{label}</strong>
+              <div className="row" style={{ flexWrap: 'nowrap' }}>
+                <input
+                  className="input"
+                  placeholder={`Add new ${label.slice(0, -1)}...`}
+                  value={optDraft[key] || ''}
+                  onChange={(e) => setOptDraft((p) => ({ ...p, [key]: e.target.value }))}
+                />
+                <button type="button" className="btn btn-sm btn-primary" onClick={() => addServiceOpt(key)}><Plus size={13} /> Add</button>
+              </div>
+              <div className="row" style={{ gap: 6 }}>
+                {(serviceOpts[key] || []).map((val) => (
+                  <span key={val} className="badge">
+                    {val}
+                    <button type="button" style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', marginLeft: 3 }} onClick={() => removeServiceOpt(key, val)}>×</button>
+                  </span>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

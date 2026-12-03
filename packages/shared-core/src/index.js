@@ -5,7 +5,11 @@ export {
   DEFAULT_OFFICE_ROLE_TEMPLATES,
   TEACHER_MODULES,
   DEFAULT_TEACHER_ROLE_TEMPLATES,
+  DEFAULT_SERVICE_OPTIONS,
   getTerminology,
+  getServiceOptions,
+  buildFullName,
+  generateMemberCredentials,
   semesterToYearLevel,
   yearLevelToSemesters,
   getWorkerEffectiveModules,
@@ -22,6 +26,7 @@ export { LoginScreen } from './components/LoginScreen.jsx';
 export { GitHubSyncModal } from './components/GitHubSyncModal.jsx';
 export { InstallAppModal, InstallAppButton, MobileInstallBanner } from './components/InstallAppModal.jsx';
 export { ProfileSection } from './components/ProfileSection.jsx';
+export { EmployeeDetailsForm } from './components/EmployeeDetailsForm.jsx';
 export {
   StatCard,
   PageHeader,

@@ -118,21 +118,24 @@ export function StoreProvider({ portalRole, children }) {
     return unsub;
   }, [applyRemote, handleRemoteReset]);
 
-  // Keep currentUser synced — and sign out only if account was deleted or all portals were reset
+  // Keep currentUser synced — sign out if account was deleted, deactivated, or all portals were reset
   useEffect(() => {
     if (!currentUser) return;
     const latest = db.users.find((u) => u.id === currentUser.id);
-    if (!latest) {
+    if (!latest || latest.isActive === false) {
       localStorage.removeItem(authStorageKey);
       sessionStorage.removeItem(authStorageKey);
       setCurrentUser(null);
+      if (latest && latest.isActive === false) {
+        showToast('Your account has been deactivated by Administration.', 'error');
+      }
       return;
     }
     if (JSON.stringify(latest) !== JSON.stringify(currentUser)) {
       localStorage.setItem(authStorageKey, JSON.stringify(latest));
       setCurrentUser(latest);
     }
-  }, [db.users, currentUser, authStorageKey]);
+  }, [db.users, currentUser, authStorageKey, showToast]);
 
   const pullGitHubNow = useCallback(async (silent = false) => {
     const cfg = getGitHubSyncConfig();
@@ -301,6 +304,9 @@ export function StoreProvider({ portalRole, children }) {
     const cleanEmail = email.trim().toLowerCase();
     const match = db.users.find((u) => u.email.toLowerCase() === cleanEmail && u.password === password);
     if (!match) return { ok: false, error: 'Invalid email or password. Make sure your account has been created in Master or College Portal.' };
+    if (match.isActive === false) {
+      return { ok: false, error: 'This account is currently Deactivated. Please contact Master or College Administration to activate it.' };
+    }
     if (match.portal !== portalRole) {
       return { ok: false, error: `This account belongs to the ${match.portal.toUpperCase()} portal (${match.subRole}), not this portal.` };
     }
