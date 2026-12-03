@@ -3,6 +3,7 @@ import { Plus, Edit3, Trash2, Search } from 'lucide-react';
 import {
   useCampusStore,
   getTerminology,
+  getTeacherRoleNames,
   semesterToYearLevel,
   PageHeader,
   EmptyState,
@@ -19,14 +20,16 @@ export default function PeopleManager() {
   const availableRoles = (db.officeRoles && db.officeRoles.length)
     ? db.officeRoles.map((r) => r.name)
     : ['College Admin', 'Accountant', 'Peon', 'Clerk', 'Librarian'];
+  const availableTeacherRoles = getTeacherRoleNames(db);
 
-  // Full Teacher Form (with personal details, specialization, UPI, documents)
+  // Full Teacher Form (customizable roles + personal details, specialization, UPI, documents)
   const emptyTeacher = {
-    id: '', name: '', designation: 'Faculty', dept: '', email: '', password: '', phone: '',
+    id: '', name: '', designation: 'Faculty', roles: ['Faculty'], extraModules: [], dept: '', email: '', password: '', phone: '',
     dob: '', gender: 'Male', bloodGroup: '', address: '', qualification: '', specialization: '',
     experienceYears: '', salary: '', upi: '', documents: [],
   };
   const [tForm, setTForm] = useState(emptyTeacher);
+  const [customTeacherRole, setCustomTeacherRole] = useState('');
   const [editTeacherId, setEditTeacherId] = useState(null);
 
   // Full Student Form (complete admission info + documents)
@@ -61,27 +64,63 @@ export default function PeopleManager() {
     showToast(`Attached ${fileRes.name}`);
   };
 
+  const toggleTeacherFormRole = (roleName) => {
+    setTForm((p) => {
+      const curr = Array.isArray(p.roles) ? p.roles : [];
+      const next = curr.includes(roleName) ? curr.filter((r) => r !== roleName) : [...curr, roleName];
+      return { ...p, roles: next, designation: next[0] || '' };
+    });
+  };
+
+  const addCustomTeacherRoleInline = () => {
+    const clean = customTeacherRole.trim();
+    if (!clean) return;
+    if (!availableTeacherRoles.some((r) => r.toLowerCase() === clean.toLowerCase())) {
+      updateDb((prev) => ({
+        ...prev,
+        teacherRoles: [
+          ...(prev.teacherRoles || []),
+          { id: `TROLE-${Date.now().toString().slice(-4)}`, name: clean, description: 'Custom Teacher Role', modules: ['fac_subjects', 'fac_qa', 'fac_replace', 'fac_projects'] },
+        ],
+      }), `Created custom Teacher Role "${clean}"!`);
+    }
+    setTForm((p) => {
+      const curr = Array.isArray(p.roles) ? p.roles : [];
+      const next = curr.includes(clean) ? curr : [...curr, clean];
+      return { ...p, roles: next, designation: next[0] || clean };
+    });
+    setCustomTeacherRole('');
+  };
+
   const saveTeacher = (e) => {
     e.preventDefault();
     const id = editTeacherId || `FAC-${Date.now().toString().slice(-4)}`;
+    const selectedRoles = Array.isArray(tForm.roles) && tForm.roles.length ? tForm.roles : (tForm.designation ? [tForm.designation] : []);
+    if (selectedRoles.length === 0) {
+      showToast('Select or add at least one Teacher Role.', 'error');
+      return;
+    }
     if (checkEmailConflict(tForm.email, id, 'teacher')) {
       showToast('This email is already registered to another user.', 'error');
       return;
     }
+    const subRoleLabel = selectedRoles.join(' + ');
     const record = {
       ...tForm,
       id,
+      roles: selectedRoles,
+      designation: selectedRoles[0],
       email: tForm.email.trim().toLowerCase(),
       dept: tForm.dept.trim() || 'General',
       joinedDate: tForm.joinedDate || new Date().toISOString().slice(0, 10),
     };
-    const userAccount = { id: `USR-${id}`, refId: id, portal: 'teacher', subRole: record.designation, name: record.name, email: record.email, password: record.password, phone: record.phone, dept: record.dept };
+    const userAccount = { id: `USR-${id}`, refId: id, portal: 'teacher', subRole: subRoleLabel, name: record.name, email: record.email, password: record.password, phone: record.phone, dept: record.dept };
 
     updateDb((prev) => ({
       ...prev,
       teachers: editTeacherId ? prev.teachers.map((t) => (t.id === editTeacherId ? record : t)) : [record, ...prev.teachers],
       users: [...prev.users.filter((u) => !(u.refId === id && u.portal === 'teacher')), userAccount],
-    }), editTeacherId ? 'Teacher profile & documents updated!' : `${record.designation} ${record.name} added with full details & login!`);
+    }), editTeacherId ? 'Teacher profile & roles updated!' : `${record.name} (${subRoleLabel}) added with full details & login!`);
     setTForm(emptyTeacher);
     setEditTeacherId(null);
   };
@@ -208,9 +247,12 @@ export default function PeopleManager() {
             <div className="grid-3">
               <div className="field"><label>Full Name *</label><input className="input" value={tForm.name} onChange={(e) => setTForm({ ...tForm, name: e.target.value })} required /></div>
               <div className="field">
-                <label>Role in Teachers App *</label>
-                <select className="select" value={tForm.designation} onChange={(e) => setTForm({ ...tForm, designation: e.target.value })}>
-                  <option value="HOD">HOD</option><option value="Faculty">Faculty</option>
+                <label>Primary Role (Quick Pick)</label>
+                <select className="select" value={tForm.roles?.[0] || tForm.designation || ''} onChange={(e) => {
+                  const val = e.target.value;
+                  setTForm((p) => ({ ...p, designation: val, roles: val ? [val, ...(p.roles || []).filter((r) => r !== val && r !== p.designation)] : [] }));
+                }}>
+                  {availableTeacherRoles.map((rn) => <option key={rn} value={rn}>{rn}</option>)}
                 </select>
               </div>
               <div className="field"><label>{terms.deptLabel} *</label><input className="input" list="dept-list" value={tForm.dept} onChange={(e) => setTForm({ ...tForm, dept: e.target.value })} required /></div>
@@ -236,6 +278,24 @@ export default function PeopleManager() {
                 <FileUploadButton label="Attach Document (PDF/Img)" onUploaded={attachDoc(setTForm, 'documents')} onError={(m) => showToast(m, 'error')} />
               </div>
             </div>
+            <div className="field">
+              <label>Customizable Teacher Role(s) — Select One or Multiple, or Add a New Role:</label>
+              <div className="row">
+                {availableTeacherRoles.map((rn) => {
+                  const active = (tForm.roles || []).includes(rn);
+                  return (
+                    <button key={rn} type="button" className={`btn btn-sm ${active ? 'btn-primary' : ''}`} onClick={() => toggleTeacherFormRole(rn)}>
+                      {active ? '✓ ' : '+ '}{rn}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="row" style={{ marginTop: 6 }}>
+                <input className="input" style={{ maxWidth: 280 }} placeholder={`Add custom role (e.g. ${terms.practicalLabel} Tutor, Clinical Head)`} value={customTeacherRole} onChange={(e) => setCustomTeacherRole(e.target.value)} />
+                <button type="button" className="btn btn-sm" onClick={addCustomTeacherRoleInline}><Plus size={13} /> Add Custom Role</button>
+              </div>
+            </div>
+
             {(tForm.documents || []).length > 0 && (
               <div className="row">
                 {tForm.documents.map((d) => (
@@ -264,7 +324,7 @@ export default function PeopleManager() {
                       <tr key={t.id}>
                         <td><code>{t.id}</code></td>
                         <td><strong>{t.name}</strong><div className="card-sub">{t.qualification || '—'} {t.specialization ? `• ${t.specialization}` : ''} • {t.phone}</div></td>
-                        <td><span className={`badge ${t.designation === 'HOD' ? 'badge-warning' : 'badge-info'}`}>{t.designation}</span><div className="card-sub">{t.dept}</div></td>
+                        <td>{(t.roles?.length ? t.roles : [t.designation]).map((rn) => <span key={rn} className={`badge ${rn === 'HOD' ? 'badge-warning' : 'badge-info'}`} style={{ marginRight: 4 }}>{rn}</span>)}<div className="card-sub">{t.dept}</div></td>
                         <td>
                           {(t.documents || []).length === 0 ? <span className="card-sub">None</span> : (
                             <div className="row">{t.documents.map((d) => <DownloadFileButton key={d.id} fileName={d.name} dataUrl={d.dataUrl} label={d.name.slice(0, 12)} />)}</div>
@@ -272,7 +332,7 @@ export default function PeopleManager() {
                         </td>
                         <td>{t.email}<div className="card-sub">Pass: <code>{t.password}</code></div></td>
                         <td className="row">
-                          <button className="btn btn-sm" onClick={() => { setEditTeacherId(t.id); setTForm({ ...emptyTeacher, ...t }); }}><Edit3 size={13} /></button>
+                          <button className="btn btn-sm" onClick={() => { setEditTeacherId(t.id); setTForm({ ...emptyTeacher, ...t, roles: t.roles?.length ? t.roles : [t.designation || 'Faculty'] }); }}><Edit3 size={13} /></button>
                           <button className="btn btn-sm btn-danger" onClick={() => deleteTeacher(t.id)}><Trash2 size={13} /></button>
                         </td>
                       </tr>

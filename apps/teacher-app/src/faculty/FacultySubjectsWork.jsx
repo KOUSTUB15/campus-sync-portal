@@ -7,7 +7,6 @@ export default function FacultySubjectsWork() {
   const terms = getTerminology(db);
   const [subTab, setSubTab] = useState('syllabus');
 
-  // Own allotted subjects + any temporary Active Replacement subjects until actual faculty returns!
   const ownSubjects = db.subjects.filter((s) => s.facultyId === currentUser.refId);
   const activeCoverages = (db.classReplacements || []).filter(
     (r) => r.replacementFacultyId === currentUser.refId && isReplacementActive(r)
@@ -27,6 +26,7 @@ export default function FacultySubjectsWork() {
   const [selectedSubId, setSelectedSubId] = useState(accessibleSubjects[0]?.id || '');
   const activeSub = accessibleSubjects.find((s) => s.id === selectedSubId) || accessibleSubjects[0];
 
+  const [selectedBatchId, setSelectedBatchId] = useState('');
   const [sylForm, setSylForm] = useState({ date: new Date().toISOString().slice(0, 10), moduleNo: '1', topic: '', hours: 1, completionPercent: 20 });
   const [attDate, setAttDate] = useState(new Date().toISOString().slice(0, 10));
   const [attType, setAttType] = useState('Class');
@@ -38,12 +38,21 @@ export default function FacultySubjectsWork() {
     return (
       <div className="stack">
         <PageHeader title={`My Allotted ${terms.subjectLabel}s Workspace`} subtitle={`Job-scoped Faculty Portal — displays ONLY ${terms.subjectLabel.toLowerCase()}s allotted to you (or active replacement coverage).`} />
-        <EmptyState title={`No ${terms.subjectLabel}s Allotted Yet`} message={`Once your HOD or College Admin allots ${terms.subjectLabel.toLowerCase()}s to you (or you cover an approved replacement), your syllabus, attendance, and marks tools unlock here.`} />
+        <EmptyState title={`No ${terms.subjectLabel}s Allotted Yet`} message={`Once your HOD or College Admin allots ${terms.subjectLabel.toLowerCase()}s to you (or you cover an approved replacement), your syllabus, batch attendance, and marks tools unlock here.`} />
       </div>
     );
   }
 
-  const subStudents = db.students.filter((s) => s.semester === activeSub.semester && (!activeSub.dept || s.dept === activeSub.dept));
+  // Batches created by HOD for this subject's dept & semester
+  const relevantBatches = (db.batches || []).filter(
+    (b) => b.semester === activeSub.semester && (!activeSub.dept || b.dept.toLowerCase() === activeSub.dept.toLowerCase())
+  );
+  const selectedBatch = relevantBatches.find((b) => b.id === selectedBatchId) || null;
+
+  const allTermStudents = db.students.filter((s) => s.semester === activeSub.semester && (!activeSub.dept || s.dept === activeSub.dept));
+  const subStudents = selectedBatch
+    ? allTermStudents.filter((s) => (selectedBatch.studentUsns || []).includes(s.usn))
+    : allTermStudents;
 
   const addSyllabusLog = (e) => {
     e.preventDefault();
@@ -75,12 +84,14 @@ export default function FacultySubjectsWork() {
         subjectName: `${activeSub.code} ${activeSub.name}`,
         facultyId: currentUser.refId,
         takenBy: activeSub._coveringFor ? `${currentUser.name} (Replacement)` : currentUser.name,
+        batchId: selectedBatch ? selectedBatch.id : '',
+        batchName: selectedBatch ? `${selectedBatch.name} (${selectedBatch.batchType === 'Practical' ? terms.practicalLabel : 'Class'})` : 'All Students',
         date: attDate,
         sessionType: attType,
         topic: attTopic,
         records,
       }, ...prev.attendanceLogs],
-    }), `${attType} attendance saved for ${activeSub.code}!`);
+    }), `${attType} attendance saved for ${selectedBatch ? selectedBatch.name : activeSub.code}!`);
     setAttTopic('');
   };
 
@@ -118,22 +129,34 @@ export default function FacultySubjectsWork() {
   return (
     <div className="stack">
       <PageHeader
-        title={`My ${terms.subjectLabel}s — Syllabus, Attendance & Marks`}
-        subtitle={`Shows your allotted ${terms.subjectLabel.toLowerCase()}s plus any active replacement classes until the actual faculty returns.`}
+        title={`My ${terms.subjectLabel}s — Syllabus, Batch Attendance & Marks`}
+        subtitle={`Shows your allotted ${terms.subjectLabel.toLowerCase()}s plus any active replacement classes. Filter students by HOD-created Class or ${terms.practicalLabel} batches.`}
         actions={
-          <select className="select" style={{ width: 320 }} value={activeSub.id} onChange={(e) => setSelectedSubId(e.target.value)}>
-            {accessibleSubjects.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.code} — {s.name} ({s.semester}){s._coveringFor ? ` [Covering for ${s._coveringFor}]` : ''}
-              </option>
-            ))}
-          </select>
+          <div className="row">
+            <select className="select" style={{ width: 290 }} value={activeSub.id} onChange={(e) => { setSelectedSubId(e.target.value); setSelectedBatchId(''); }}>
+              {accessibleSubjects.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.code} — {s.name} ({s.semester}){s._coveringFor ? ` [Covering for ${s._coveringFor}]` : ''}
+                </option>
+              ))}
+            </select>
+            {relevantBatches.length > 0 && (
+              <select className="select" style={{ width: 210 }} value={selectedBatchId} onChange={(e) => setSelectedBatchId(e.target.value)}>
+                <option value="">All Students ({allTermStudents.length})</option>
+                {relevantBatches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name} ({b.batchType === 'Practical' ? terms.practicalLabel : 'Class'} • {(b.studentUsns || []).length})
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
         }
       />
 
       {activeSub._coveringFor && (
         <div className="alert-panel alert-info">
-          <strong>Temporary Replacement Access Active:</strong> You are covering <strong>{activeSub.code} {activeSub.name}</strong> for <strong>{activeSub._coveringFor}</strong> until <strong>{activeSub._coverUntil}</strong> (or until they mark Returned).
+          <strong>Temporary Replacement Access Active:</strong> You are covering <strong>{activeSub.code} {activeSub.name}</strong> for <strong>{activeSub._coveringFor}</strong> until <strong>{activeSub._coverUntil}</strong>.
         </div>
       )}
 
@@ -184,7 +207,10 @@ export default function FacultySubjectsWork() {
       {subTab === 'attendance' && (
         <div className="stack">
           <form className="card stack" onSubmit={saveAttendance}>
-            <div className="card-title">Mark Class / {terms.practicalLabel} Attendance — {activeSub.code} ({activeSub.semester})</div>
+            <div className="row" style={{ justifyContent: 'space-between' }}>
+              <div className="card-title">Mark Class / {terms.practicalLabel} Attendance — {activeSub.code} ({selectedBatch ? selectedBatch.name : 'All Students'})</div>
+              {selectedBatch && <span className="badge badge-info">Batch: {selectedBatch.name} ({selectedBatch.batchType === 'Practical' ? terms.practicalLabel : 'Class'})</span>}
+            </div>
             <div className="grid-3">
               <input type="date" className="input" value={attDate} onChange={(e) => setAttDate(e.target.value)} required />
               <select className="select" value={attType} onChange={(e) => setAttType(e.target.value)}>
@@ -194,7 +220,7 @@ export default function FacultySubjectsWork() {
               <input className="input" placeholder="Topic / Practical Name" value={attTopic} onChange={(e) => setAttTopic(e.target.value)} />
             </div>
             {subStudents.length === 0 ? (
-              <EmptyState title={`No Students in ${activeSub.dept} ${activeSub.semester}`} message="Admitted students in this term appear automatically." />
+              <EmptyState title="No Students in Selected Filter" message={selectedBatch ? `No students mapped to batch "${selectedBatch.name}" yet.` : `No students in ${activeSub.dept} ${activeSub.semester}.`} />
             ) : (
               <div className="table-wrap">
                 <table>
@@ -227,7 +253,9 @@ export default function FacultySubjectsWork() {
               const pres = vals.filter((v) => v === 'Present').length;
               return (
                 <div key={log.id} className="row" style={{ justifyContent: 'space-between', padding: 10, borderRadius: 5, background: 'var(--surface-elevated)', border: '1px solid var(--border)', marginBottom: 8 }}>
-                  <div><strong>{log.date} — {log.sessionType}</strong> {log.topic ? `(${log.topic})` : ''} {log.takenBy ? `• By ${log.takenBy}` : ''}</div>
+                  <div>
+                    <strong>{log.date} — {log.sessionType}</strong> {log.batchName ? <span className="badge badge-info" style={{ marginLeft: 4 }}>{log.batchName}</span> : ''} {log.topic ? `(${log.topic})` : ''} {log.takenBy ? `• By ${log.takenBy}` : ''}
+                  </div>
                   <div className="row">
                     <span className="badge badge-success">{pres}/{vals.length} Present</span>
                     <button className="btn btn-sm btn-danger" onClick={() => updateDb((prev) => ({ ...prev, attendanceLogs: prev.attendanceLogs.filter((x) => x.id !== log.id) }), 'Deleted')}><Trash2 size={13} /></button>
@@ -241,9 +269,9 @@ export default function FacultySubjectsWork() {
 
       {subTab === 'marks' && (
         <div className="card">
-          <div className="card-title" style={{ marginBottom: 12 }}>{terms.subjectLabel} &amp; {terms.practicalLabel} Marks — {activeSub.code} {activeSub.name}</div>
+          <div className="card-title" style={{ marginBottom: 12 }}>{terms.subjectLabel} &amp; {terms.practicalLabel} Marks — {activeSub.code} {activeSub.name} ({selectedBatch ? selectedBatch.name : 'All Students'})</div>
           {subStudents.length === 0 ? (
-            <EmptyState title={`No Students in ${activeSub.semester}`} message="Students enrolled in this term appear here for marks entry." />
+            <EmptyState title="No Students in Selected Filter" message="Students enrolled in this term/batch appear here for marks entry." />
           ) : (
             <div className="table-wrap">
               <table>

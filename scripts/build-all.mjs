@@ -173,7 +173,7 @@ const landingHtml = `<!DOCTYPE html>
       <a class="card" href="./teacher/">
         <span class="num">03 &middot; Academics</span>
         <h2>Teachers Portal</h2>
-        <div class="desc">Dedicated HOD management (eligibility, hall tickets, timetables, leaves, startups) and subject-scoped Faculty workspace.</div>
+        <div class="desc">Customizable Teacher Roles (HOD, Faculty, Lab/Clinical Instructors, Coordinators), Class & Lab/Practical Batch creation, timetables, replacements & evaluations.</div>
         <div class="cta">Open / Install Teacher App &rarr;</div>
       </a>
       <a class="card" href="./student/">
@@ -203,4 +203,4 @@ const landingHtml = `<!DOCTYPE html>
 fs.writeFileSync(path.join(outRoot, 'index.html'), landingHtml);
 fs.writeFileSync(path.join(outRoot, '404.html'), landingHtml);
 fs.writeFileSync(path.join(outRoot, '.nojekyll'), '');
-console.log('\nAll 4 Android-installable v7 apps built cleanly into ./dist-pages !');
+console.log('\nAll 4 Android-installable v8 apps built cleanly into ./dist-pages !');

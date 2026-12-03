@@ -1,7 +1,18 @@
 import React, { useState } from 'react';
-import { Users, BookOpen, Award, ClipboardCheck, FileSpreadsheet, FolderGit2, RefreshCw, User } from 'lucide-react';
-import { StoreProvider, useCampusStore, isReplacementActive, AppShell, LoginScreen, ProfileSection } from '@campus/shared-core';
+import { Users, BookOpen, Award, ClipboardCheck, FileSpreadsheet, FolderGit2, RefreshCw, Layers, User } from 'lucide-react';
+import {
+  StoreProvider,
+  useCampusStore,
+  getTerminology,
+  getTeacherEffectiveModules,
+  isReplacementActive,
+  AppShell,
+  LoginScreen,
+  ProfileSection,
+  EmptyState,
+} from '@campus/shared-core';
 import HodSubjectsTimetable from './hod/HodSubjectsTimetable.jsx';
+import HodBatches from './hod/HodBatches.jsx';
 import HodExamsEligibility from './hod/HodExamsEligibility.jsx';
 import HodOperations from './hod/HodOperations.jsx';
 import FacultySubjectsWork from './faculty/FacultySubjectsWork.jsx';
@@ -11,85 +22,84 @@ import ClassReplacementCenter from './shared/ClassReplacementCenter.jsx';
 
 function TeacherWorkspace() {
   const { currentUser, db } = useCampusStore();
-  const [tab, setTab] = useState('default');
+  const terms = getTerminology(db);
+  const [tab, setTab] = useState('');
 
   if (!currentUser) {
     return (
       <LoginScreen
         portalId="teacher"
-        heading="Teachers Portal Login (HOD &amp; Faculty)"
-        tagline="HODs receive department control; Faculty receive their allotted subject workspace &amp; replacement duties"
+        heading="Teachers Portal Login"
+        tagline="Customizable Teacher Roles (HOD, Faculty, Instructors &amp; Coordinators) with Class &amp; Practical Batch Management"
       />
     );
   }
 
+  const teacherRec = db.teachers.find((t) => t.id === currentUser.refId);
+  const allowedModules = teacherRec
+    ? getTeacherEffectiveModules(db, teacherRec)
+    : getTeacherEffectiveModules(db, { designation: currentUser.subRole, roles: [currentUser.subRole] });
+
+  const roleBadge = teacherRec?.roles?.length ? teacherRec.roles.join(' + ') : currentUser.subRole;
+
   const incomingReps = (db.classReplacements || []).filter(
     (r) => r.replacementFacultyId === currentUser.refId && (r.status === 'Pending Colleague' || isReplacementActive(r))
   ).length;
-
-  // STRICT SPLIT: HOD vs FACULTY
-  if (currentUser.subRole === 'HOD') {
-    const active = tab === 'default' ? 'subjects' : tab;
-    const pendingHodApprovals =
-      db.leaves.filter((l) => l.status === 'Pending' && !l.replacementId).length +
-      (db.classReplacements || []).filter((r) => r.status === 'Pending HOD').length;
-
-    const navGroups = [
-      {
-        label: 'HOD Control Panel',
-        items: [
-          { id: 'subjects', label: 'Subjects & Editable Timetable', icon: BookOpen },
-          { id: 'exams', label: 'Eligibility, Year Back & Exams', icon: FileSpreadsheet },
-          { id: 'ops', label: 'Leaves, Projects & Startups', icon: ClipboardCheck, badge: pendingHodApprovals },
-          { id: 'replace', label: 'My Class Replacements', icon: RefreshCw, badge: incomingReps },
-        ],
-      },
-      {
-        label: 'Account',
-        items: [{ id: 'profile', label: 'My Profile', icon: User }],
-      },
-    ];
-    return (
-      <AppShell portalId="teacher" roleBadge="HOD Portal" icon={Users} navGroups={navGroups} activeTab={active} onTabChange={setTab}>
-        {active === 'subjects' && <HodSubjectsTimetable />}
-        {active === 'exams' && <HodExamsEligibility />}
-        {active === 'ops' && <HodOperations />}
-        {active === 'replace' && <ClassReplacementCenter />}
-        {active === 'profile' && <ProfileSection />}
-      </AppShell>
-    );
-  }
-
-  // FACULTY JOB-SCOPED PORTAL
-  const active = tab === 'default' ? 'work' : tab;
+  const pendingHodApprovals =
+    db.leaves.filter((l) => l.status === 'Pending' && !l.replacementId).length +
+    (db.classReplacements || []).filter((r) => r.status === 'Pending HOD').length;
   const mySubCount =
     db.subjects.filter((s) => s.facultyId === currentUser.refId).length +
     (db.classReplacements || []).filter((r) => r.replacementFacultyId === currentUser.refId && isReplacementActive(r)).length;
   const myGroupCount = db.projectGroups.filter((g) => g.facultyId === currentUser.refId).length;
 
+  const HOD_TABS = [
+    { id: 'hod_subjects', label: `${terms.subjectLabel}s & Timetable`, icon: BookOpen },
+    { id: 'hod_batches', label: `Class & ${terms.practicalLabel} Batches`, icon: Layers, badge: (db.batches || []).length },
+    { id: 'hod_exams', label: 'Eligibility, Year Back & Exams', icon: FileSpreadsheet },
+    { id: 'hod_ops', label: `Leaves, ${terms.projectLabel}s & Startups`, icon: ClipboardCheck, badge: pendingHodApprovals },
+  ].filter((t) => allowedModules.includes(t.id));
+
+  const FAC_TABS = [
+    { id: 'fac_subjects', label: `My ${terms.subjectLabel}s, Syllabus & Marks`, icon: BookOpen, badge: mySubCount },
+    { id: 'fac_qa', label: 'Quizzes & Assignments', icon: ClipboardCheck },
+    { id: 'fac_replace', label: 'Class Replacements & Leave', icon: RefreshCw, badge: incomingReps },
+    { id: 'fac_projects', label: `${terms.projectLabel}s, Incubation & Research`, icon: FolderGit2, badge: myGroupCount },
+  ].filter((t) => allowedModules.includes(t.id));
+
+  const allVisibleIds = [...HOD_TABS, ...FAC_TABS].map((t) => t.id);
+  const defaultTab = allVisibleIds[0] || 'profile';
+  const activeTab = tab && (tab === 'profile' || allVisibleIds.includes(tab)) ? tab : defaultTab;
+
   const navGroups = [
-    {
-      label: 'Faculty Job Portal',
-      items: [
-        { id: 'work', label: 'My Subjects, Syllabus & Marks', icon: BookOpen, badge: mySubCount },
-        { id: 'qa', label: 'Quizzes & Assignments', icon: ClipboardCheck },
-        { id: 'replace', label: 'Class Replacements & Leave', icon: RefreshCw, badge: incomingReps },
-        { id: 'proj', label: 'Projects, Incubation & Research', icon: FolderGit2, badge: myGroupCount },
-      ],
-    },
-    {
-      label: 'Account',
-      items: [{ id: 'profile', label: 'My Profile', icon: User }],
-    },
+    ...(HOD_TABS.length ? [{ label: 'Department & Batch Control', items: HOD_TABS }] : []),
+    ...(FAC_TABS.length ? [{ label: 'Teaching & Academic Work', items: FAC_TABS }] : []),
+    { label: 'Account', items: [{ id: 'profile', label: 'My Profile', icon: User }] },
   ];
 
+  const hasHodAuthority = HOD_TABS.length > 0;
+
   return (
-    <AppShell portalId="teacher" roleBadge="Faculty Portal" icon={Award} navGroups={navGroups} activeTab={active} onTabChange={setTab}>
-      {active === 'work' && <FacultySubjectsWork />}
-      {active === 'qa' && <FacultyQuizzesAssignments />}
-      {active === 'replace' && <ClassReplacementCenter />}
-      {active === 'proj' && <FacultyProjectsResearch />}
-      {active === 'profile' && <ProfileSection />}
+    <AppShell
+      portalId="teacher"
+      roleBadge={roleBadge}
+      icon={hasHodAuthority ? Users : Award}
+      navGroups={navGroups}
+      activeTab={activeTab}
+      onTabChange={setTab}
+    >
+      {allVisibleIds.length === 0 && activeTab !== 'profile' && (
+        <EmptyState title="No Teacher Portal Modules Allotted" message="Ask Master Portal to assign modules to your custom Teacher Role." />
+      )}
+      {activeTab === 'hod_subjects' && <HodSubjectsTimetable />}
+      {activeTab === 'hod_batches' && <HodBatches />}
+      {activeTab === 'hod_exams' && <HodExamsEligibility />}
+      {activeTab === 'hod_ops' && <HodOperations />}
+      {activeTab === 'fac_subjects' && <FacultySubjectsWork />}
+      {activeTab === 'fac_qa' && <FacultyQuizzesAssignments />}
+      {activeTab === 'fac_replace' && <ClassReplacementCenter />}
+      {activeTab === 'fac_projects' && <FacultyProjectsResearch />}
+      {activeTab === 'profile' && <ProfileSection />}
     </AppShell>
   );
 }

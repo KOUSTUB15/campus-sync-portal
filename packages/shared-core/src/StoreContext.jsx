@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { CheckCircle2, AlertCircle } from 'lucide-react';
-import { EMPTY_DB, EDUCATION_FIELDS, DEFAULT_OFFICE_ROLE_TEMPLATES } from './initialData.js';
+import { EMPTY_DB, EDUCATION_FIELDS, DEFAULT_OFFICE_ROLE_TEMPLATES, DEFAULT_TEACHER_ROLE_TEMPLATES } from './initialData.js';
 import {
   loadLocalState,
   saveLocalState,
@@ -228,6 +228,9 @@ export function StoreProvider({ portalRole, children }) {
       officeRoles: prev.officeRoles.length
         ? prev.officeRoles
         : DEFAULT_OFFICE_ROLE_TEMPLATES.map((r, i) => ({ id: `ROLE-${i + 1}`, ...r })),
+      teacherRoles: (prev.teacherRoles && prev.teacherRoles.length)
+        ? prev.teacherRoles
+        : DEFAULT_TEACHER_ROLE_TEMPLATES.map((r, i) => ({ id: `TROLE-${i + 1}`, ...r })),
       users: [masterUser, ...prev.users.filter((u) => u.portal !== 'master')],
     }), `Institution (${preset.label}) & Master Admin initialized!`);
     localStorage.setItem(authStorageKey, JSON.stringify(masterUser));

@@ -3,10 +3,15 @@ export {
   EDUCATION_FIELDS,
   OFFICE_MODULES,
   DEFAULT_OFFICE_ROLE_TEMPLATES,
+  TEACHER_MODULES,
+  DEFAULT_TEACHER_ROLE_TEMPLATES,
   getTerminology,
   semesterToYearLevel,
   yearLevelToSemesters,
   getWorkerEffectiveModules,
+  getTeacherRoleNames,
+  getTeacherEffectiveModules,
+  getStudentBatches,
   isReplacementActive,
 } from './initialData.js';
 export { PORTAL_CONFIG, getPortalUrl } from './portalUrls.js';

@@ -30,7 +30,7 @@ function MasterWorkspace() {
         { id: 'dashboard', label: 'Portal Hub & Overview', icon: Compass },
         { id: 'settings', label: 'Institution & Field', icon: Sliders },
         { id: 'people', label: 'Teachers, Students & Staff', icon: Users, badge: db.users.length },
-        { id: 'roles', label: 'Office Roles & Allotment', icon: Briefcase, badge: (db.officeRoles || []).length },
+        { id: 'roles', label: 'Office & Teacher Roles', icon: Briefcase, badge: (db.officeRoles || []).length + (db.teacherRoles || []).length },
         { id: 'allops', label: 'All-Portal Operations', icon: Layers },
         { id: 'library', label: 'Library Available Books', icon: BookOpen },
         { id: 'sync', label: 'Notices & GitHub Sync', icon: Cloud },

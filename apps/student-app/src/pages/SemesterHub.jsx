@@ -1,6 +1,15 @@
 import React from 'react';
-import { GraduationCap, AlertTriangle, BookOpen, Calendar, FileCheck2, Bell, RefreshCw } from 'lucide-react';
-import { useCampusStore, getTerminology, isReplacementActive, StatCard, PageHeader, EmptyState, DownloadFileButton } from '@campus/shared-core';
+import { GraduationCap, AlertTriangle, BookOpen, FileCheck2, Bell, RefreshCw, Layers } from 'lucide-react';
+import {
+  useCampusStore,
+  getTerminology,
+  getStudentBatches,
+  isReplacementActive,
+  StatCard,
+  PageHeader,
+  EmptyState,
+  DownloadFileButton,
+} from '@campus/shared-core';
 
 export default function SemesterHub() {
   const { db, currentUser } = useCampusStore();
@@ -15,15 +24,22 @@ export default function SemesterHub() {
   const semSubjects = db.subjects.filter((s) => s.semester === student.semester && (!s.dept || s.dept === student.dept));
   const myHallTickets = db.hallTickets.filter((h) => h.usn === student.usn);
   const myCerts = db.certificates.filter((c) => c.usn === student.usn);
+  const { classBatches, practicalBatches } = getStudentBatches(db, student);
+  const myBatchIds = new Set([...classBatches, ...practicalBatches].map((b) => b.id));
 
-  // Active faculty replacements affecting this student's semester & department
   const activeReplacements = (db.classReplacements || []).filter(
     (r) => isReplacementActive(r) && (!r.semester || r.semester === student.semester) && (!r.dept || r.dept === student.dept)
   );
 
-  // Student-relevant notification feed (replacements, returns, notices)
   const myNotifications = (db.studentNotifications || []).filter(
     (n) => (!n.semester || n.semester === student.semester) && (!n.dept || n.dept === student.dept)
+  );
+
+  const myTimetableEntries = db.timetable.entries.filter(
+    (e) =>
+      e.semester === student.semester &&
+      (!e.dept || e.dept === student.dept) &&
+      (!e.batchId || myBatchIds.has(e.batchId))
   );
 
   const getAttendancePct = (subId) => {
@@ -49,6 +65,25 @@ export default function SemesterHub() {
               <div className="card-sub">
                 Your HOD has marked your status as <strong>Year Back</strong>. Your portal remains locked to <strong>Year {student.academicYearLevel} ({student.semester})</strong> until you clear backlogs and HOD grants next-year eligibility.
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {(classBatches.length > 0 || practicalBatches.length > 0) && (
+        <div className="card">
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <div className="row">
+              <Layers size={17} color="var(--accent)" />
+              <strong>My Allotted Batches (Assigned by HOD):</strong>
+            </div>
+            <div className="row">
+              {classBatches.map((b) => (
+                <span key={b.id} className="badge">Class: {b.name}{b.room ? ` (${b.room})` : ''}</span>
+              ))}
+              {practicalBatches.map((b) => (
+                <span key={b.id} className="badge badge-info">{terms.practicalLabel}: {b.name}{b.room ? ` (${b.room})` : ''}</span>
+              ))}
             </div>
           </div>
         </div>
@@ -110,31 +145,33 @@ export default function SemesterHub() {
 
       <div className="grid-2">
         <div className="card stack">
-          <div className="card-title">Timetable &amp; Faculty Replacement ({student.semester})</div>
-          {db.timetable.entries.filter((e) => e.semester === student.semester && (!e.dept || e.dept === student.dept)).length === 0 ? (
-            <EmptyState title="Timetable Not Published Yet" message="Once HOD updates the timetable grid, classes and any faculty replacements display here." />
+          <div className="card-title">Timetable, Batches &amp; Faculty Replacement ({student.semester})</div>
+          {myTimetableEntries.length === 0 ? (
+            <EmptyState title="Timetable Not Published Yet" message="Once HOD updates the timetable grid, your class & practical batch periods display here." />
           ) : (
             <div className="table-wrap">
               <table>
-                <thead><tr><th>Day</th><th>Slot</th><th>{terms.subjectLabel}</th><th>Faculty / Replacement</th></tr></thead>
+                <thead><tr><th>Day</th><th>Slot</th><th>{terms.subjectLabel} / Batch</th><th>Faculty / Replacement</th></tr></thead>
                 <tbody>
-                  {db.timetable.entries
-                    .filter((e) => e.semester === student.semester && (!e.dept || e.dept === student.dept))
-                    .map((e) => {
-                      const liveRep = activeReplacements.find((r) => (r.subjectId ? r.subjectId === e.subjectId : r.requestingFacultyId === e.facultyId));
-                      const repName = liveRep?.replacementFacultyName || e.replacementFacultyName;
-                      return (
-                        <tr key={e.id}>
-                          <td><strong>{e.day}</strong></td>
-                          <td>{e.slot}</td>
-                          <td>{e.subjectName}<div className="card-sub">{e.room}</div></td>
-                          <td>
-                            {e.facultyName}
-                            {repName && <div className="badge badge-warning" style={{ marginTop: 3 }}>Replaced by: {repName}</div>}
-                          </td>
-                        </tr>
-                      );
-                    })}
+                  {myTimetableEntries.map((e) => {
+                    const liveRep = activeReplacements.find((r) => (r.subjectId ? r.subjectId === e.subjectId : r.requestingFacultyId === e.facultyId));
+                    const repName = liveRep?.replacementFacultyName || e.replacementFacultyName;
+                    return (
+                      <tr key={e.id}>
+                        <td><strong>{e.day}</strong></td>
+                        <td>{e.slot}</td>
+                        <td>
+                          {e.subjectName}
+                          <div className="card-sub">{e.room}</div>
+                          {e.batchName && <span className="badge badge-info" style={{ marginTop: 3 }}>{e.batchName}</span>}
+                        </td>
+                        <td>
+                          {e.facultyName}
+                          {repName && <div className="badge badge-warning" style={{ marginTop: 3 }}>Replaced by: {repName}</div>}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

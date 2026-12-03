@@ -92,8 +92,52 @@ export const DEFAULT_OFFICE_ROLE_TEMPLATES = [
   { name: 'Librarian', description: 'Library catalog & book issue/return management', modules: ['library'] },
 ];
 
+export const TEACHER_MODULES = [
+  { id: 'hod_subjects', label: 'Subject Allotment & Editable Timetable (HOD)', desc: 'Add/edit/delete subjects, allot or replace faculty, and manage timetable grid' },
+  { id: 'hod_batches', label: 'Class & Practical/Lab Batch Creation (HOD)', desc: 'Create class sections & lab/clinical/practical batches and assign students' },
+  { id: 'hod_exams', label: 'Eligibility, Year Back, Hall Tickets & Exams (HOD)', desc: 'Grant student eligibility/year back, upload hall tickets & allot exam roles' },
+  { id: 'hod_ops', label: 'Leave Approvals, Projects, Startups & Syllabus (HOD)', desc: 'Approve faculty/student leaves, allot project groups & startup incubation' },
+  { id: 'fac_subjects', label: 'My Allotted Subjects — Syllabus, Attendance & Marks', desc: 'Log calendar syllabus, mark batch-wise class/lab attendance & allot marks' },
+  { id: 'fac_qa', label: 'Quizzes & Assignment / Practical Questions', desc: 'Upload/edit/delete quizzes, quiz sessions & assignment/lab questions' },
+  { id: 'fac_replace', label: 'Faculty-to-Faculty Class Replacement & Leave', desc: 'Request/accept colleague class replacements and forward leave to HOD' },
+  { id: 'fac_projects', label: 'Guided Projects, Incubation & Research', desc: 'Record project meeting attendance/marks, mentor startups & log publications' },
+];
+
+export const DEFAULT_TEACHER_ROLE_TEMPLATES = [
+  {
+    name: 'HOD',
+    description: 'Head of Department — full departmental control, batch creation, approvals & teaching',
+    modules: ['hod_subjects', 'hod_batches', 'hod_exams', 'hod_ops', 'fac_subjects', 'fac_qa', 'fac_replace', 'fac_projects'],
+  },
+  {
+    name: 'Faculty',
+    description: 'Standard Faculty — allotted subjects, attendance, marks, quizzes, projects & research',
+    modules: ['fac_subjects', 'fac_qa', 'fac_replace', 'fac_projects'],
+  },
+  {
+    name: 'Assistant Professor',
+    description: 'Teaching Faculty — allotted subjects, practicals, assessments, projects & research',
+    modules: ['fac_subjects', 'fac_qa', 'fac_replace', 'fac_projects'],
+  },
+  {
+    name: 'Lab / Practical Instructor',
+    description: 'Lab / Clinical / Practical Tutor — batch attendance, practical marks & assignments',
+    modules: ['fac_subjects', 'fac_qa', 'fac_replace'],
+  },
+  {
+    name: 'Class Coordinator',
+    description: 'Coordinator / Proctor — class & practical batch management plus faculty teaching',
+    modules: ['hod_batches', 'fac_subjects', 'fac_qa', 'fac_replace', 'fac_projects'],
+  },
+  {
+    name: 'Exam Coordinator',
+    description: 'Examination Coordinator — exam schedules, faculty exam roles, hall tickets & eligibility',
+    modules: ['hod_exams', 'fac_subjects', 'fac_replace'],
+  },
+];
+
 export const EMPTY_DB = {
-  version: '7.0.0',
+  version: '8.0.0',
   initialized: false,
   masterSettings: {
     institutionName: '',
@@ -124,9 +168,11 @@ export const EMPTY_DB = {
   users: [],
   departments: [],
   officeRoles: [],
+  teacherRoles: [],
   officeWorkers: [],
   teachers: [],
   students: [],
+  batches: [],
   libraryBooks: [],
   libraryIssues: [],
   subjects: [],
@@ -177,7 +223,6 @@ export function semesterToYearLevel(sem, semestersList) {
     : ['1st Sem', '2nd Sem', '3rd Sem', '4th Sem', '5th Sem', '6th Sem', '7th Sem', '8th Sem'];
   const idx = list.indexOf(sem);
   if (idx < 0) return 1;
-  // If terms look like Prof / Year (<= 5 entries without "Sem"), map 1-to-1; else 2 terms per year
   if (list.length <= 5 && !sem.toLowerCase().includes('sem')) return idx + 1;
   return Math.floor(idx / 2) + 1;
 }
@@ -195,7 +240,6 @@ export function yearLevelToSemesters(yearLevel, semestersList) {
   return slice.length ? slice : [list[list.length - 1]];
 }
 
-// Compute all effective College Portal modules for an office worker (supports multi-role + custom roles + extra work)
 export function getWorkerEffectiveModules(db, worker) {
   if (!worker) return [];
   const assignedRoles = Array.isArray(worker.roles) && worker.roles.length
@@ -219,6 +263,52 @@ export function getWorkerEffectiveModules(db, worker) {
   });
 
   return Array.from(moduleSet);
+}
+
+export function getTeacherRoleNames(db) {
+  if (Array.isArray(db?.teacherRoles) && db.teacherRoles.length) {
+    return db.teacherRoles.map((r) => r.name);
+  }
+  return DEFAULT_TEACHER_ROLE_TEMPLATES.map((r) => r.name);
+}
+
+export function getTeacherEffectiveModules(db, teacher) {
+  if (!teacher) return [];
+  const assignedRoles = Array.isArray(teacher.roles) && teacher.roles.length
+    ? teacher.roles
+    : teacher.designation
+      ? [teacher.designation]
+      : ['Faculty'];
+
+  const moduleSet = new Set(Array.isArray(teacher.extraModules) ? teacher.extraModules : []);
+
+  assignedRoles.forEach((roleName) => {
+    const custom = (db.teacherRoles || []).find((r) => r.name.toLowerCase() === roleName.toLowerCase());
+    if (custom && Array.isArray(custom.modules)) {
+      custom.modules.forEach((m) => moduleSet.add(m));
+      return;
+    }
+    const fallback = DEFAULT_TEACHER_ROLE_TEMPLATES.find((r) => r.name.toLowerCase() === roleName.toLowerCase());
+    if (fallback) {
+      fallback.modules.forEach((m) => moduleSet.add(m));
+      return;
+    }
+    // Any brand-new free-text custom teacher role defaults to Faculty teaching modules until customized in Master
+    ['fac_subjects', 'fac_qa', 'fac_replace', 'fac_projects'].forEach((m) => moduleSet.add(m));
+  });
+
+  return Array.from(moduleSet);
+}
+
+export function getStudentBatches(db, student) {
+  if (!student) return { classBatches: [], practicalBatches: [] };
+  const all = (db.batches || []).filter(
+    (b) => Array.isArray(b.studentUsns) && b.studentUsns.includes(student.usn) && (!b.semester || b.semester === student.semester)
+  );
+  return {
+    classBatches: all.filter((b) => b.batchType === 'Class'),
+    practicalBatches: all.filter((b) => b.batchType === 'Practical'),
+  };
 }
 
 export function isReplacementActive(rep) {

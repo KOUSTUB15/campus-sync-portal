@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { User, Save, Lock, FileText, Trash2 } from 'lucide-react';
 import { useCampusStore } from '../StoreContext.jsx';
-import { getTerminology, getWorkerEffectiveModules, OFFICE_MODULES } from '../initialData.js';
+import { getTerminology, getWorkerEffectiveModules, getTeacherEffectiveModules, getStudentBatches, OFFICE_MODULES, TEACHER_MODULES } from '../initialData.js';
 import { PageHeader, FileUploadButton, DownloadFileButton, EmptyState } from './UI.jsx';
 
 export function ProfileSection() {
@@ -174,6 +174,9 @@ export function ProfileSection() {
 
   const effectiveModules = workerRec ? getWorkerEffectiveModules(db, workerRec) : [];
   const allottedSubjects = teacherRec ? db.subjects.filter((s) => s.facultyId === teacherRec.id) : [];
+  const teacherModules = teacherRec ? getTeacherEffectiveModules(db, teacherRec) : [];
+  const teacherBatches = teacherRec ? (db.batches || []).filter((b) => b.facultyId === teacherRec.id) : [];
+  const studentBatches = studentRec ? getStudentBatches(db, studentRec) : { classBatches: [], practicalBatches: [] };
 
   return (
     <div className="stack">
@@ -196,6 +199,14 @@ export function ProfileSection() {
                 {studentRec && (
                   <>
                     <tr><th>{terms.termLabel} / Year</th><td>{studentRec.semester} (Year {studentRec.academicYearLevel})</td></tr>
+                    <tr>
+                      <th>Allotted Class Batch</th>
+                      <td>{studentBatches.classBatches.length ? studentBatches.classBatches.map((b) => <span key={b.id} className="badge" style={{ marginRight: 4 }}>{b.name}{b.room ? ` (${b.room})` : ''}</span>) : 'Not allotted by HOD yet'}</td>
+                    </tr>
+                    <tr>
+                      <th>Allotted {terms.practicalLabel} Batch</th>
+                      <td>{studentBatches.practicalBatches.length ? studentBatches.practicalBatches.map((b) => <span key={b.id} className="badge badge-info" style={{ marginRight: 4 }}>{b.name}{b.room ? ` (${b.room})` : ''}</span>) : 'Not allotted by HOD yet'}</td>
+                    </tr>
                     <tr><th>Eligibility Status</th><td><span className={`badge ${studentRec.eligibilityStatus === 'Year Back' ? 'badge-danger' : 'badge-success'}`}>{studentRec.eligibilityStatus}</span></td></tr>
                     <tr><th>Admission Quota</th><td>{studentRec.admissionQuota || 'General'}</td></tr>
                     <tr><th>Fee Summary</th><td>Paid ₹{(Number(studentRec.feePaid) || 0).toLocaleString()} / Total ₹{(Number(studentRec.feeTotal) || 0).toLocaleString()}</td></tr>
@@ -203,7 +214,13 @@ export function ProfileSection() {
                 )}
                 {teacherRec && (
                   <>
+                    <tr>
+                      <th>Customizable Teacher Role(s)</th>
+                      <td>{(teacherRec.roles?.length ? teacherRec.roles : [teacherRec.designation]).map((r) => <span key={r} className="badge badge-info" style={{ marginRight: 4 }}>{r}</span>)}</td>
+                    </tr>
+                    <tr><th>Authorized Modules</th><td>{teacherModules.map((m) => TEACHER_MODULES.find((x) => x.id === m)?.label || m).join(' • ')}</td></tr>
                     <tr><th>Allotted {terms.subjectLabel}s</th><td>{allottedSubjects.length ? allottedSubjects.map((s) => `${s.code} ${s.name}`).join(', ') : 'None allotted yet'}</td></tr>
+                    <tr><th>Assigned Batches</th><td>{teacherBatches.length ? teacherBatches.map((b) => `${b.name} (${b.batchType === 'Practical' ? terms.practicalLabel : 'Class'})`).join(', ') : 'None assigned'}</td></tr>
                     <tr><th>Joined Date</th><td>{teacherRec.joinedDate || '—'}</td></tr>
                   </>
                 )}

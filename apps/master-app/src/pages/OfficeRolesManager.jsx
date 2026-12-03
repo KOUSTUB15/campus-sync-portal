@@ -1,27 +1,54 @@
 import React, { useState } from 'react';
-import { Plus, Edit3, Trash2, Briefcase, CheckCircle2, ClipboardList } from 'lucide-react';
-import { useCampusStore, OFFICE_MODULES, DEFAULT_OFFICE_ROLE_TEMPLATES, getWorkerEffectiveModules, PageHeader, EmptyState } from '@campus/shared-core';
+import { Plus, Edit3, Trash2, Briefcase, Users, CheckCircle2, ClipboardList } from 'lucide-react';
+import {
+  useCampusStore,
+  OFFICE_MODULES,
+  DEFAULT_OFFICE_ROLE_TEMPLATES,
+  TEACHER_MODULES,
+  DEFAULT_TEACHER_ROLE_TEMPLATES,
+  getWorkerEffectiveModules,
+  getTeacherEffectiveModules,
+  getTerminology,
+  PageHeader,
+  EmptyState,
+} from '@campus/shared-core';
 
 export default function OfficeRolesManager() {
   const { db, updateDb, currentUser } = useCampusStore();
-  const [subTab, setSubTab] = useState('roles');
+  const terms = getTerminology(db);
+  const [subTab, setSubTab] = useState('teacherRoles');
 
-  // Role CRUD state
-  const emptyRole = { name: '', description: '', modules: [] };
-  const [rForm, setRForm] = useState(emptyRole);
+  // Office Role CRUD
+  const emptyOfficeRole = { name: '', description: '', modules: [] };
+  const [rForm, setRForm] = useState(emptyOfficeRole);
   const [editRoleId, setEditRoleId] = useState(null);
 
-  // Direct Task assignment to any office worker
+  // Teacher Role CRUD (customizable for all fields of education)
+  const emptyTeacherRole = { name: '', description: '', modules: ['fac_subjects', 'fac_qa', 'fac_replace', 'fac_projects'] };
+  const [trForm, setTrForm] = useState(emptyTeacherRole);
+  const [editTRoleId, setEditTRoleId] = useState(null);
+
+  // Direct Task assignment to office workers
   const [taskForm, setTaskForm] = useState({ title: '', assignedToId: '', dueDate: '', location: '', notes: '' });
 
-  const toggleFormModule = (modId) => {
+  const officeRolesList = db.officeRoles || [];
+  const teacherRolesList = db.teacherRoles || [];
+
+  const toggleOfficeModule = (modId) => {
     setRForm((p) => ({
       ...p,
       modules: p.modules.includes(modId) ? p.modules.filter((m) => m !== modId) : [...p.modules, modId],
     }));
   };
 
-  const saveRole = (e) => {
+  const toggleTeacherModule = (modId) => {
+    setTrForm((p) => ({
+      ...p,
+      modules: p.modules.includes(modId) ? p.modules.filter((m) => m !== modId) : [...p.modules, modId],
+    }));
+  };
+
+  const saveOfficeRole = (e) => {
     e.preventDefault();
     const cleanName = rForm.name.trim();
     if (!cleanName) return;
@@ -30,28 +57,43 @@ export default function OfficeRolesManager() {
       ...prev,
       officeRoles: editRoleId ? (prev.officeRoles || []).map((r) => (r.id === editRoleId ? rec : r)) : [rec, ...(prev.officeRoles || [])],
     }), editRoleId ? `Office role "${cleanName}" updated!` : `Office role "${cleanName}" created!`);
-    setRForm(emptyRole);
+    setRForm(emptyOfficeRole);
     setEditRoleId(null);
   };
 
-  const deleteRole = (id, name) => {
+  const saveTeacherRole = (e) => {
+    e.preventDefault();
+    const cleanName = trForm.name.trim();
+    if (!cleanName) return;
+    const rec = { id: editTRoleId || `TROLE-${Date.now().toString().slice(-4)}`, name: cleanName, description: trForm.description.trim(), modules: trForm.modules };
     updateDb((prev) => ({
       ...prev,
-      officeRoles: (prev.officeRoles || []).filter((r) => r.id !== id),
-    }), `Office role "${name}" deleted`);
+      teacherRoles: editTRoleId ? (prev.teacherRoles || []).map((r) => (r.id === editTRoleId ? rec : r)) : [rec, ...(prev.teacherRoles || [])],
+    }), editTRoleId ? `Teacher role "${cleanName}" updated across all portals!` : `Custom Teacher role "${cleanName}" created!`);
+    setTrForm(emptyTeacherRole);
+    setEditTRoleId(null);
   };
 
-  const loadStandardRoles = () => {
+  const loadStandardOfficeRoles = () => {
     updateDb((prev) => {
       const existing = new Set((prev.officeRoles || []).map((r) => r.name.toLowerCase()));
       const additions = DEFAULT_OFFICE_ROLE_TEMPLATES
         .filter((t) => !existing.has(t.name.toLowerCase()))
         .map((t, i) => ({ id: `ROLE-STD-${Date.now().toString().slice(-3)}-${i}`, ...t }));
       return { ...prev, officeRoles: [...(prev.officeRoles || []), ...additions] };
-    }, 'Added standard office role templates (College Admin, Accountant, Peon, Clerk, Librarian).');
+    }, 'Loaded standard Office Roles.');
   };
 
-  // Multi-role toggle for an existing office worker (e.g., give Accountant Peon work too!)
+  const loadStandardTeacherRoles = () => {
+    updateDb((prev) => {
+      const existing = new Set((prev.teacherRoles || []).map((r) => r.name.toLowerCase()));
+      const additions = DEFAULT_TEACHER_ROLE_TEMPLATES
+        .filter((t) => !existing.has(t.name.toLowerCase()))
+        .map((t, i) => ({ id: `TROLE-STD-${Date.now().toString().slice(-3)}-${i}`, ...t }));
+      return { ...prev, teacherRoles: [...(prev.teacherRoles || []), ...additions] };
+    }, 'Loaded standard Teacher Roles (HOD, Faculty, Assistant Professor, Lab/Practical Instructor, Coordinators).');
+  };
+
   const toggleWorkerRole = (workerId, roleName) => {
     updateDb((prev) => {
       const updatedWorkers = prev.officeWorkers.map((w) => {
@@ -80,7 +122,38 @@ export default function OfficeRolesManager() {
         const next = curr.includes(modId) ? curr.filter((m) => m !== modId) : [...curr, modId];
         return { ...w, extraModules: next };
       }),
-    }), 'Updated extra work module allotment (live on College Portal)!');
+    }), 'Updated extra office module allotment!');
+  };
+
+  const toggleTeacherAssignedRole = (teacherId, roleName) => {
+    updateDb((prev) => {
+      const updatedTeachers = prev.teachers.map((t) => {
+        if (t.id !== teacherId) return t;
+        const currentRoles = Array.isArray(t.roles) && t.roles.length ? t.roles : (t.designation ? [t.designation] : []);
+        const exists = currentRoles.includes(roleName);
+        const nextRoles = exists ? currentRoles.filter((r) => r !== roleName) : [...currentRoles, roleName];
+        return { ...t, roles: nextRoles, designation: nextRoles[0] || 'Faculty' };
+      });
+      const target = updatedTeachers.find((t) => t.id === teacherId);
+      const subRoleLabel = target?.roles?.length ? target.roles.join(' + ') : (target?.designation || 'Faculty');
+      return {
+        ...prev,
+        teachers: updatedTeachers,
+        users: prev.users.map((u) => (u.refId === teacherId && u.portal === 'teacher' ? { ...u, subRole: subRoleLabel } : u)),
+      };
+    }, 'Updated teacher role allotment (live on Teachers Portal)!');
+  };
+
+  const toggleTeacherExtraModule = (teacherId, modId) => {
+    updateDb((prev) => ({
+      ...prev,
+      teachers: prev.teachers.map((t) => {
+        if (t.id !== teacherId) return t;
+        const curr = Array.isArray(t.extraModules) ? t.extraModules : [];
+        const next = curr.includes(modId) ? curr.filter((m) => m !== modId) : [...curr, modId];
+        return { ...t, extraModules: next };
+      }),
+    }), 'Updated extra teacher portal module allotment!');
   };
 
   const assignTask = (e) => {
@@ -100,40 +173,46 @@ export default function OfficeRolesManager() {
     setTaskForm({ title: '', assignedToId: '', dueDate: '', location: '', notes: '' });
   };
 
-  const rolesList = db.officeRoles || [];
+  const localizedTeacherModuleLabel = (m) =>
+    m.label
+      .replace(/Practical\/Lab/g, `${terms.practicalLabel}`)
+      .replace(/Subjects/g, `${terms.subjectLabel}s`)
+      .replace(/Projects/g, `${terms.projectLabel}s`);
 
   return (
     <div className="stack">
       <PageHeader
-        title="Office Roles (CRUD) &amp; Multi-Role Work Allotment"
-        subtitle="Create, edit, or delete office roles and allot multiple roles or extra work modules to any office worker (e.g., assign Peon duties to an Accountant)."
-        actions={
-          <button className="btn" onClick={loadStandardRoles}>Load Standard Role Templates</button>
-        }
+        title="Customizable Teacher Roles &amp; Office Roles Manager"
+        subtitle={`Create, edit, or delete custom Teacher Roles (e.g. HOD, Professor, ${terms.practicalLabel} Instructor, Coordinator) and Office Roles, then allot multiple roles or work modules to any staff member.`}
       />
 
       <div className="tabs">
-        <button className={`tab-btn ${subTab === 'roles' ? 'active' : ''}`} onClick={() => setSubTab('roles')}>1. Office Roles CRUD ({rolesList.length})</button>
-        <button className={`tab-btn ${subTab === 'allot' ? 'active' : ''}`} onClick={() => setSubTab('allot')}>2. Allot Roles &amp; Extra Work to Staff ({db.officeWorkers.length})</button>
-        <button className={`tab-btn ${subTab === 'tasks' ? 'active' : ''}`} onClick={() => setSubTab('tasks')}>3. Direct Task / Duty Allotment ({db.officeTasks.length})</button>
+        <button className={`tab-btn ${subTab === 'teacherRoles' ? 'active' : ''}`} onClick={() => setSubTab('teacherRoles')}>Teacher Roles CRUD ({teacherRolesList.length})</button>
+        <button className={`tab-btn ${subTab === 'allotTeachers' ? 'active' : ''}`} onClick={() => setSubTab('allotTeachers')}>Allot Teacher Roles ({db.teachers.length})</button>
+        <button className={`tab-btn ${subTab === 'officeRoles' ? 'active' : ''}`} onClick={() => setSubTab('officeRoles')}>Office Roles CRUD ({officeRolesList.length})</button>
+        <button className={`tab-btn ${subTab === 'allotOffice' ? 'active' : ''}`} onClick={() => setSubTab('allotOffice')}>Allot Office Roles ({db.officeWorkers.length})</button>
+        <button className={`tab-btn ${subTab === 'tasks' ? 'active' : ''}`} onClick={() => setSubTab('tasks')}>Office Tasks ({db.officeTasks.length})</button>
       </div>
 
-      {subTab === 'roles' && (
+      {subTab === 'teacherRoles' && (
         <div className="stack">
-          <form className="card stack" onSubmit={saveRole}>
-            <div className="row"><Briefcase size={18} color="var(--accent)" /><span className="card-title">{editRoleId ? 'Edit Office Role' : 'Create New Office Role'}</span></div>
+          <form className="card stack" onSubmit={saveTeacherRole}>
+            <div className="card-header" style={{ marginBottom: 0 }}>
+              <div className="row"><Users size={18} color="var(--accent)" /><span className="card-title">{editTRoleId ? 'Edit Custom Teacher Role' : 'Create Customizable Teacher Role (All Fields of Education)'}</span></div>
+              <button type="button" className="btn btn-sm" onClick={loadStandardTeacherRoles}>Load Standard Teacher Roles</button>
+            </div>
             <div className="grid-2">
-              <div className="field"><label>Role Name *</label><input className="input" placeholder="e.g. Accountant, Peon, Ward Clerk, Hostel Warden" value={rForm.name} onChange={(e) => setRForm({ ...rForm, name: e.target.value })} required /></div>
-              <div className="field"><label>Description</label><input className="input" placeholder="Short description of responsibilities" value={rForm.description} onChange={(e) => setRForm({ ...rForm, description: e.target.value })} /></div>
+              <div className="field"><label>Role Name *</label><input className="input" placeholder={`e.g. HOD, Senior Professor, ${terms.practicalLabel} Tutor, Clinical Supervisor, Moot Coordinator`} value={trForm.name} onChange={(e) => setTrForm({ ...trForm, name: e.target.value })} required /></div>
+              <div className="field"><label>Description</label><input className="input" placeholder="Scope of responsibilities in Teachers Portal" value={trForm.description} onChange={(e) => setTrForm({ ...trForm, description: e.target.value })} /></div>
             </div>
             <div className="field">
-              <label>Select Authorized Portal Work Modules for This Role:</label>
+              <label>Select Authorized Teachers Portal Modules for This Role:</label>
               <div className="grid-2" style={{ gap: 8 }}>
-                {OFFICE_MODULES.map((m) => (
-                  <label key={m.id} className="row" style={{ padding: 9, borderRadius: 5, border: '1px solid var(--border)', background: rForm.modules.includes(m.id) ? 'var(--accent-soft)' : 'var(--surface-elevated)', cursor: 'pointer', alignItems: 'flex-start', flexWrap: 'nowrap' }}>
-                    <input type="checkbox" checked={rForm.modules.includes(m.id)} onChange={() => toggleFormModule(m.id)} style={{ marginTop: 3 }} />
+                {TEACHER_MODULES.map((m) => (
+                  <label key={m.id} className="row" style={{ padding: 9, borderRadius: 5, border: '1px solid var(--border)', background: trForm.modules.includes(m.id) ? 'var(--accent-soft)' : 'var(--surface-elevated)', cursor: 'pointer', alignItems: 'flex-start', flexWrap: 'nowrap' }}>
+                    <input type="checkbox" checked={trForm.modules.includes(m.id)} onChange={() => toggleTeacherModule(m.id)} style={{ marginTop: 3 }} />
                     <div>
-                      <strong style={{ fontSize: 13 }}>{m.label}</strong>
+                      <strong style={{ fontSize: 13 }}>{localizedTeacherModuleLabel(m)}</strong>
                       <div className="card-sub" style={{ fontSize: 11.5 }}>{m.desc}</div>
                     </div>
                   </label>
@@ -141,31 +220,27 @@ export default function OfficeRolesManager() {
               </div>
             </div>
             <div className="row">
-              <button className="btn btn-primary" type="submit"><Plus size={15} /> {editRoleId ? 'Update Role' : 'Create Office Role'}</button>
-              {editRoleId && <button type="button" className="btn" onClick={() => { setEditRoleId(null); setRForm(emptyRole); }}>Cancel</button>}
+              <button className="btn btn-primary" type="submit"><Plus size={15} /> {editTRoleId ? 'Update Teacher Role' : 'Create Teacher Role'}</button>
+              {editTRoleId && <button type="button" className="btn" onClick={() => { setEditTRoleId(null); setTrForm(emptyTeacherRole); }}>Cancel</button>}
             </div>
           </form>
 
           <div className="card">
-            {rolesList.length === 0 ? (
-              <EmptyState title="No Office Roles Created Yet" message="Create a custom role above or click 'Load Standard Role Templates'." />
+            {teacherRolesList.length === 0 ? (
+              <EmptyState title="No Custom Teacher Roles Yet" message="Create a custom Teacher Role above or click 'Load Standard Teacher Roles'." />
             ) : (
               <div className="table-wrap">
                 <table>
-                  <thead><tr><th>Role Name</th><th>Description</th><th>Authorized Modules</th><th>Actions</th></tr></thead>
+                  <thead><tr><th>Teacher Role</th><th>Description</th><th>Authorized Modules</th><th>Actions</th></tr></thead>
                   <tbody>
-                    {rolesList.map((r) => (
+                    {teacherRolesList.map((r) => (
                       <tr key={r.id}>
                         <td><strong>{r.name}</strong></td>
                         <td>{r.description || '—'}</td>
-                        <td>
-                          {(r.modules || []).map((mid) => (
-                            <span key={mid} className="badge" style={{ marginRight: 4, marginBottom: 4 }}>{mid}</span>
-                          ))}
-                        </td>
+                        <td>{(r.modules || []).map((mid) => <span key={mid} className="badge" style={{ marginRight: 4, marginBottom: 4 }}>{mid}</span>)}</td>
                         <td className="row">
-                          <button className="btn btn-sm" onClick={() => { setEditRoleId(r.id); setRForm({ name: r.name, description: r.description || '', modules: r.modules || [] }); }}><Edit3 size={13} /></button>
-                          <button className="btn btn-sm btn-danger" onClick={() => deleteRole(r.id, r.name)}><Trash2 size={13} /></button>
+                          <button className="btn btn-sm" onClick={() => { setEditTRoleId(r.id); setTrForm({ name: r.name, description: r.description || '', modules: r.modules || [] }); }}><Edit3 size={13} /></button>
+                          <button className="btn btn-sm btn-danger" onClick={() => updateDb((prev) => ({ ...prev, teacherRoles: (prev.teacherRoles || []).filter((x) => x.id !== r.id) }), `Teacher role "${r.name}" deleted`)}><Trash2 size={13} /></button>
                         </td>
                       </tr>
                     ))}
@@ -177,7 +252,121 @@ export default function OfficeRolesManager() {
         </div>
       )}
 
-      {subTab === 'allot' && (
+      {subTab === 'allotTeachers' && (
+        <div className="stack">
+          {db.teachers.length === 0 ? (
+            <EmptyState title="No Teachers Added Yet" message="Add teachers in 'Teachers, Students & Staff' first, then customize their roles or portal modules here." />
+          ) : (
+            db.teachers.map((t) => {
+              const assignedRoles = Array.isArray(t.roles) && t.roles.length ? t.roles : (t.designation ? [t.designation] : ['Faculty']);
+              const effective = getTeacherEffectiveModules(db, t);
+              return (
+                <div key={t.id} className="card stack">
+                  <div className="row" style={{ justifyContent: 'space-between' }}>
+                    <div>
+                      <strong>{t.name}</strong> <code>{t.id}</code>
+                      <div className="card-sub">{t.email} • {t.dept} • Effective Portal Modules: <strong>{effective.length}</strong></div>
+                    </div>
+                    <div className="row">{assignedRoles.map((rn) => <span key={rn} className="badge badge-info">{rn}</span>)}</div>
+                  </div>
+                  <div className="field">
+                    <label>Allot Customizable Teacher Role(s):</label>
+                    <div className="row">
+                      {teacherRolesList.map((r) => {
+                        const active = assignedRoles.includes(r.name);
+                        return (
+                          <button key={r.id} type="button" className={`btn btn-sm ${active ? 'btn-primary' : ''}`} onClick={() => toggleTeacherAssignedRole(t.id, r.name)}>
+                            {active ? <CheckCircle2 size={13} /> : <Plus size={13} />} {r.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div className="field">
+                    <label>Or Grant Individual Extra Teacher Portal Modules Directly:</label>
+                    <div className="row">
+                      {TEACHER_MODULES.map((m) => {
+                        const hasDirect = (t.extraModules || []).includes(m.id);
+                        const hasViaRole = effective.includes(m.id) && !hasDirect;
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            className={`btn btn-sm ${hasDirect ? 'btn-success' : hasViaRole ? 'btn-ghost' : ''}`}
+                            onClick={() => toggleTeacherExtraModule(t.id, m.id)}
+                          >
+                            {hasDirect ? '✓ Extra: ' : hasViaRole ? '● Via Role: ' : '+ '}{m.id}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {subTab === 'officeRoles' && (
+        <div className="stack">
+          <form className="card stack" onSubmit={saveOfficeRole}>
+            <div className="card-header" style={{ marginBottom: 0 }}>
+              <div className="row"><Briefcase size={18} color="var(--accent)" /><span className="card-title">{editRoleId ? 'Edit Office Role' : 'Create New Office Role'}</span></div>
+              <button type="button" className="btn btn-sm" onClick={loadStandardOfficeRoles}>Load Standard Office Roles</button>
+            </div>
+            <div className="grid-2">
+              <div className="field"><label>Role Name *</label><input className="input" placeholder="e.g. Accountant, Peon, Ward Clerk, Hostel Warden" value={rForm.name} onChange={(e) => setRForm({ ...rForm, name: e.target.value })} required /></div>
+              <div className="field"><label>Description</label><input className="input" placeholder="Short description of responsibilities" value={rForm.description} onChange={(e) => setRForm({ ...rForm, description: e.target.value })} /></div>
+            </div>
+            <div className="field">
+              <label>Select Authorized College Portal Modules for This Role:</label>
+              <div className="grid-2" style={{ gap: 8 }}>
+                {OFFICE_MODULES.map((m) => (
+                  <label key={m.id} className="row" style={{ padding: 9, borderRadius: 5, border: '1px solid var(--border)', background: rForm.modules.includes(m.id) ? 'var(--accent-soft)' : 'var(--surface-elevated)', cursor: 'pointer', alignItems: 'flex-start', flexWrap: 'nowrap' }}>
+                    <input type="checkbox" checked={rForm.modules.includes(m.id)} onChange={() => toggleOfficeModule(m.id)} style={{ marginTop: 3 }} />
+                    <div>
+                      <strong style={{ fontSize: 13 }}>{m.label}</strong>
+                      <div className="card-sub" style={{ fontSize: 11.5 }}>{m.desc}</div>
+                    </div>
+                  </label>
+                ))}
+              </div>
+            </div>
+            <div className="row">
+              <button className="btn btn-primary" type="submit"><Plus size={15} /> {editRoleId ? 'Update Role' : 'Create Office Role'}</button>
+              {editRoleId && <button type="button" className="btn" onClick={() => { setEditRoleId(null); setRForm(emptyOfficeRole); }}>Cancel</button>}
+            </div>
+          </form>
+
+          <div className="card">
+            {officeRolesList.length === 0 ? (
+              <EmptyState title="No Office Roles Created Yet" message="Create a custom role above or click 'Load Standard Office Roles'." />
+            ) : (
+              <div className="table-wrap">
+                <table>
+                  <thead><tr><th>Role Name</th><th>Description</th><th>Authorized Modules</th><th>Actions</th></tr></thead>
+                  <tbody>
+                    {officeRolesList.map((r) => (
+                      <tr key={r.id}>
+                        <td><strong>{r.name}</strong></td>
+                        <td>{r.description || '—'}</td>
+                        <td>{(r.modules || []).map((mid) => <span key={mid} className="badge" style={{ marginRight: 4, marginBottom: 4 }}>{mid}</span>)}</td>
+                        <td className="row">
+                          <button className="btn btn-sm" onClick={() => { setEditRoleId(r.id); setRForm({ name: r.name, description: r.description || '', modules: r.modules || [] }); }}><Edit3 size={13} /></button>
+                          <button className="btn btn-sm btn-danger" onClick={() => updateDb((prev) => ({ ...prev, officeRoles: (prev.officeRoles || []).filter((x) => x.id !== r.id) }), `Office role "${r.name}" deleted`)}><Trash2 size={13} /></button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {subTab === 'allotOffice' && (
         <div className="stack">
           {db.officeWorkers.length === 0 ? (
             <EmptyState title="No Office Workers Added Yet" message="Add Office Workers in 'Teachers, Students & Staff' first, then allot multiple roles or extra work modules here." />
@@ -192,15 +381,12 @@ export default function OfficeRolesManager() {
                       <strong>{w.name}</strong> <code>{w.id}</code>
                       <div className="card-sub">{w.email} • Effective College Portal Tabs: <strong>{effective.length}</strong></div>
                     </div>
-                    <div className="row">
-                      {assignedRoles.map((rn) => <span key={rn} className="badge badge-info">{rn}</span>)}
-                    </div>
+                    <div className="row">{assignedRoles.map((rn) => <span key={rn} className="badge badge-info">{rn}</span>)}</div>
                   </div>
-
                   <div className="field">
-                    <label>Allot One or Multiple Office Roles (click to toggle — e.g. Accountant + Peon):</label>
+                    <label>Allot One or Multiple Office Roles (e.g. Accountant + Peon):</label>
                     <div className="row">
-                      {rolesList.map((r) => {
+                      {officeRolesList.map((r) => {
                         const active = assignedRoles.includes(r.name);
                         return (
                           <button key={r.id} type="button" className={`btn btn-sm ${active ? 'btn-primary' : ''}`} onClick={() => toggleWorkerRole(w.id, r.name)}>
@@ -210,7 +396,6 @@ export default function OfficeRolesManager() {
                       })}
                     </div>
                   </div>
-
                   <div className="field">
                     <label>Or Allot Individual Extra Work Modules Directly:</label>
                     <div className="row">
@@ -256,7 +441,7 @@ export default function OfficeRolesManager() {
 
           <div className="card">
             {db.officeTasks.length === 0 ? (
-              <EmptyState title="No Direct Tasks Assigned" message="Assign a task above to any worker (including multi-role workers like Accountant + Peon)." />
+              <EmptyState title="No Direct Tasks Assigned" message="Assign a task above to any worker." />
             ) : (
               <div className="table-wrap">
                 <table>

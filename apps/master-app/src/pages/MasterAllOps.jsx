@@ -17,6 +17,8 @@ export default function MasterAllOps() {
 
   // Subjects
   const [sForm, setSForm] = useState({ code: '', name: '', dept: '', semester: db.masterSettings.semesters[0] || '1st Sem', type: 'Theory', facultyId: '' });
+  // Batches (Class & Practical/Lab)
+  const [bForm, setBForm] = useState({ name: '', batchType: 'Practical', dept: db.departments[0]?.code || '', semester: db.masterSettings.semesters[0] || '1st Sem', facultyId: '', room: '', studentUsns: [] });
   // Timetable
   const [ttDept, setTtDept] = useState(db.departments[0]?.code || 'CSE');
   const [ttSem, setTtSem] = useState(db.masterSettings.semesters[0] || '1st Sem');
@@ -146,6 +148,7 @@ export default function MasterAllOps() {
 
       <div className="tabs">
         <button className={`tab-btn ${subTab === 'subjects' ? 'active' : ''}`} onClick={() => setSubTab('subjects')}>{terms.subjectLabel}s &amp; Timetable</button>
+        <button className={`tab-btn ${subTab === 'batches' ? 'active' : ''}`} onClick={() => setSubTab('batches')}>Class &amp; {terms.practicalLabel} Batches ({(db.batches || []).length})</button>
         <button className={`tab-btn ${subTab === 'exams' ? 'active' : ''}`} onClick={() => setSubTab('exams')}>Exams &amp; Hall Tickets</button>
         <button className={`tab-btn ${subTab === 'eligibility' ? 'active' : ''}`} onClick={() => setSubTab('eligibility')}>Eligibility &amp; Outcomes</button>
         <button className={`tab-btn ${subTab === 'leaves' ? 'active' : ''}`} onClick={() => setSubTab('leaves')}>Leaves &amp; Replacements</button>
@@ -223,6 +226,78 @@ export default function MasterAllOps() {
               <button className="btn btn-primary" type="submit"><RefreshCw size={14} /> Update Timetable</button>
             </div>
           </form>
+        </div>
+      )}
+
+
+      {subTab === 'batches' && (
+        <div className="stack">
+          <form className="card stack" onSubmit={(e) => {
+            e.preventDefault();
+            const fac = db.teachers.find((t) => t.id === bForm.facultyId);
+            updateDb((prev) => ({
+              ...prev,
+              batches: [{
+                id: `BAT-${Date.now().toString().slice(-4)}`,
+                ...bForm,
+                facultyName: fac ? fac.name : 'Unassigned',
+                createdBy: `${currentUser.name} (Master)`,
+                createdAt: new Date().toISOString().slice(0, 10),
+              }, ...(prev.batches || [])],
+            }), `${bForm.batchType === 'Practical' ? terms.practicalLabel : 'Class'} Batch "${bForm.name}" created!`);
+            setBForm({ ...bForm, name: '', room: '', studentUsns: [] });
+          }}>
+            <div className="card-title">Create Class or {terms.practicalLabel} Batch (Master Control)</div>
+            <div className="grid-3">
+              <input className="input" placeholder={`Batch Name (e.g. Section A / ${terms.practicalLabel} B1)`} value={bForm.name} onChange={(e) => setBForm({ ...bForm, name: e.target.value })} required />
+              <select className="select" value={bForm.batchType} onChange={(e) => setBForm({ ...bForm, batchType: e.target.value })}>
+                <option value="Class">Class Batch (Theory / Section)</option>
+                <option value="Practical">{terms.practicalLabel} Batch</option>
+              </select>
+              <input className="input" placeholder={terms.deptLabel} value={bForm.dept} onChange={(e) => setBForm({ ...bForm, dept: e.target.value })} required />
+              <select className="select" value={bForm.semester} onChange={(e) => setBForm({ ...bForm, semester: e.target.value })}>
+                {db.masterSettings.semesters.map((s) => <option key={s}>{s}</option>)}
+              </select>
+              <select className="select" value={bForm.facultyId} onChange={(e) => setBForm({ ...bForm, facultyId: e.target.value })}>
+                <option value="">Assign In-Charge Faculty...</option>
+                {db.teachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+              <input className="input" placeholder="Room / Lab / Ward No." value={bForm.room} onChange={(e) => setBForm({ ...bForm, room: e.target.value })} />
+            </div>
+            <div className="field">
+              <label>Select Students for This Batch ({bForm.studentUsns.length} selected):</label>
+              <div className="row">
+                {db.students.filter((s) => s.semester === bForm.semester && (!bForm.dept || s.dept.toLowerCase() === bForm.dept.toLowerCase())).map((s) => (
+                  <button type="button" key={s.usn} className={`btn btn-sm ${bForm.studentUsns.includes(s.usn) ? 'btn-primary' : ''}`} onClick={() => setBForm((p) => ({ ...p, studentUsns: p.studentUsns.includes(s.usn) ? p.studentUsns.filter((u) => u !== s.usn) : [...p.studentUsns, s.usn] }))}>
+                    {bForm.studentUsns.includes(s.usn) ? '✓ ' : '+ '}{s.name} ({s.usn})
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div><button className="btn btn-primary" type="submit"><Plus size={14} /> Create Batch</button></div>
+          </form>
+
+          <div className="card">
+            {(db.batches || []).length === 0 ? <EmptyState title="No Batches Created Yet" message={`Create Class or ${terms.practicalLabel} batches above or in HOD Portal.`} /> : (
+              <div className="table-wrap">
+                <table>
+                  <thead><tr><th>Batch Name</th><th>Type</th><th>{terms.deptLabel} / {terms.termLabel}</th><th>Faculty &amp; Room</th><th>Students</th><th>Delete</th></tr></thead>
+                  <tbody>
+                    {(db.batches || []).map((b) => (
+                      <tr key={b.id}>
+                        <td><strong>{b.name}</strong></td>
+                        <td><span className={`badge ${b.batchType === 'Practical' ? 'badge-info' : ''}`}>{b.batchType === 'Practical' ? terms.practicalLabel : 'Class'}</span></td>
+                        <td>{b.dept} • {b.semester}</td>
+                        <td>{b.facultyName} {b.room ? `(${b.room})` : ''}</td>
+                        <td>{(b.studentUsns || []).length} student(s)</td>
+                        <td><button className="btn btn-sm btn-danger" onClick={() => updateDb((prev) => ({ ...prev, batches: (prev.batches || []).filter((x) => x.id !== b.id) }), 'Batch deleted')}><Trash2 size={13} /></button></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
