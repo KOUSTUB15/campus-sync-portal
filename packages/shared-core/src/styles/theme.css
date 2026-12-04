@@ -872,72 +872,199 @@ tbody tr:hover td { background: var(--surface-elevated); }
     border-bottom: 2px solid transparent;
   }
 }
-
-
-/* v11 Customizable Select (Customize + Remove buttons on every selection) */
-.custom-select-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  flex-wrap: nowrap;
+/* === Customization Center & Report Tab Overlap Fixes === */
+.custom-section-card {
+  min-width: 0;
+  overflow: hidden;
 }
 
-.custom-select-actions {
+.custom-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.custom-input-row .input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.custom-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+}
+
+.custom-chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  max-width: 100%;
+  word-break: break-word;
+}
+
+.custom-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  border: none;
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
   flex-shrink: 0;
 }
 
-.btn-xs {
-  padding: 2px 7px;
-  font-size: 11px;
-  border-radius: 3px;
-  line-height: 1.35;
+.custom-chip-remove:hover {
+  background: var(--danger);
+  color: #ffffff;
 }
 
-.custom-select-drawer {
-  margin-top: 5px;
-  padding: 8px;
+/* Report Tab Layout & Anti-Overlap Guards */
+.report-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.report-tabs {
+  overflow-x: auto;
+  flex-wrap: nowrap;
+  -webkit-overflow-scrolling: touch;
+}
+
+.report-tabs .tab-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.report-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.report-filter-grid > .field {
+  min-width: 0;
+}
+
+.report-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.report-search-icon {
+  position: absolute;
+  left: 10px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.report-search-input {
+  padding-left: 30px !important;
+}
+
+.report-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.report-table {
+  min-width: 860px;
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.report-table th,
+.report-table td {
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+  line-height: 1.4;
+}
+
+.report-table th {
+  white-space: nowrap;
+}
+
+.report-break {
+  word-break: break-all;
+}
+
+/* Wide Modal & Classic A4 PDF Preview Sheet */
+.modal-box:has(.pdf-preview-sheet) {
+  max-width: 920px;
+}
+
+.pdf-preview-sheet {
+  background: #ffffff;
+  color: #1a1a19;
+  border: 1px solid #c5c5be;
   border-radius: 4px;
-  border: 1px solid var(--accent-border);
-  background: var(--surface-elevated);
+  padding: 20px;
+  box-shadow: var(--shadow-sm);
 }
 
-.chip-x-btn {
-  background: none;
-  border: none;
-  color: inherit;
-  cursor: pointer;
-  margin-left: 3px;
+.pdf-preview-header {
+  text-align: center;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 2px solid #0f4c81;
+}
+
+.pdf-preview-inst {
+  font-size: 18px;
   font-weight: 700;
-  line-height: 1;
-  padding: 0 2px;
+  color: #0f4c81;
 }
 
-.chip-x-btn:hover {
-  color: var(--danger);
+.pdf-preview-sub {
+  font-size: 12.5px;
+  color: #4c4c48;
+  margin-top: 3px;
 }
 
-.filter-panel {
-  border: 1px solid var(--accent-border);
-  border-top: 3px solid var(--accent);
-  border-radius: 6px;
-  background: var(--surface-elevated);
-  padding: 16px;
+.pdf-preview-table {
+  font-size: 12px;
+  color: #1a1a19;
 }
 
-.roll-banner {
-  border: 1px solid var(--border-strong);
-  border-left: 4px solid var(--accent);
-  border-radius: 6px;
-  background: var(--surface);
-  padding: 16px;
+.pdf-preview-table th {
+  background: #ecece8;
+  color: #1a1a19;
+}
+
+.pdf-preview-table td {
+  background: #ffffff;
+  color: #1a1a19;
 }
 
 @media (max-width: 640px) {
-  .btn-xs {
-    min-height: 24px;
+  .report-filter-grid {
+    grid-template-columns: 1fr;
+  }
+  .custom-input-row {
+    flex-wrap: wrap;
   }
 }

@@ -17,26 +17,22 @@ import {
   XCircle,
   Copy,
   UserCheck,
-  Lock,
 } from 'lucide-react';
 import { useCampusStore } from '../StoreContext.jsx';
 import {
   getTerminology,
   getAdmissionOptions,
-  getCustomSelectOptions,
   buildFullName,
   generateMemberCredentials,
 } from '../initialData.js';
 import { FileUploadButton, DownloadFileButton } from './UI.jsx';
-import { MasterSelect } from './CustomizableSelect.jsx';
 
 function makeDefaultStudent(db) {
   const admOpts = getAdmissionOptions(db);
-  const yearOpts = getCustomSelectOptions(db, 'admissionYears');
   const firstDept = db.departments[0]?.code || '';
   const firstSem = db.masterSettings.activeSemester || db.masterSettings.semesters[0] || '1st Sem';
   return {
-    // 1. Personal Details (30 fields)
+    // 1. Personal Details (all 30 fields from the Student Information layout)
     title: 'MR.',
     lastName: '',
     firstName: '',
@@ -44,11 +40,11 @@ function makeDefaultStudent(db) {
     middleName: '',
     aadharName: '',
     gender: 'MALE',
-    phone: '',
-    altPhone: '',
-    personalEmail: '',
-    parentEmail: '',
-    email: '',
+    phone: '',          // Mobile (+91)
+    altPhone: '',       // Phone
+    personalEmail: '',  // Email
+    parentEmail: '',    // Parent Email
+    email: '',          // Official Email (College Login Email)
     dob: '',
     placeOfBirth: '',
     maritalStatus: 'Single',
@@ -68,12 +64,11 @@ function makeDefaultStudent(db) {
     penNumber: '',
     isScholar: 'No',
 
-    // 2. Admission Details (Basic Course, Year / Standard / Sem, Year Selection)
+    // 2. Admission Details 
     admissionDate: new Date().toISOString().slice(0, 10),
     academicYear: db.masterSettings.academicYear || '2026-2027',
-    dept: firstDept,                                       // Basic Course
-    semester: firstSem,                                    // Year / Standard / Sem
-    admissionYearSelection: yearOpts[0] || '1st Year',     // Year Selection
+    dept: firstDept,
+    semester: firstSem,
     admissionQuota: admOpts.admissionQuotas[0] || 'Govt / CET / NEET',
     admissionType: admOpts.admissionTypes[0] || 'Regular Admission',
     previousInstitution: '',
@@ -103,14 +98,14 @@ function makeDefaultStudent(db) {
     // 5. Documents Details
     documents: [],
 
-    // 6. Examination Details
+    // 6. Examination Details (Prior Qualifying Exams)
     examinations: [],
 
     // 7. Subject Details
     electiveGroup: '',
     subjectRemarks: '',
 
-    // 8. Fees Details
+    // 8. Fees Details 
     feeTotal: 0,
     feePaid: 0,
     scholarship: 'None',
@@ -131,10 +126,9 @@ function makeDefaultStudent(db) {
     internshipsExperience: '',
     achievements: '',
 
-    // Generated Credentials & IDs + Roll Number (auto-assigned alphabetically when admission closes)
+    // Generated Credentials & IDs
     idNumber: '',
     memberCode: '',
-    rollNumber: '',
     password: '',
   };
 }
@@ -149,12 +143,10 @@ function hydrateStudent(db, rec) {
     firstName: rec.firstName ?? parts[0] ?? '',
     lastName: rec.lastName ?? (parts.length > 1 ? parts[parts.length - 1] : ''),
     middleName: rec.middleName ?? (parts.length > 2 ? parts.slice(1, -1).join(' ') : ''),
-    admissionYearSelection: rec.admissionYearSelection || (rec.academicYearLevel ? `${rec.academicYearLevel}${rec.academicYearLevel === 1 ? 'st' : rec.academicYearLevel === 2 ? 'nd' : rec.academicYearLevel === 3 ? 'rd' : 'th'} Year` : base.admissionYearSelection),
     documents: rec.admissionDocs || rec.documents || [],
     examinations: Array.isArray(rec.examinations) ? rec.examinations : [],
     idNumber: rec.idNumber || rec.usn || '',
     memberCode: rec.memberCode || '',
-    rollNumber: rec.rollNumber || '',
     isActive: rec.isActive !== false,
   };
 }
@@ -173,28 +165,22 @@ const TABS = [
 ];
 
 export function StudentAdmissionForm({ editingRecord, onSaved, onCancelEdit }) {
-  const { db, showToast } = useCampusStore();
+  const { db, updateDb, showToast } = useCampusStore();
   const terms = getTerminology(db);
+  const admOpts = getAdmissionOptions(db);
 
   const [activeSection, setActiveSection] = useState('personal');
   const [form, setForm] = useState(() => hydrateStudent(db, editingRecord));
   const [docLabel, setDocLabel] = useState('10th / SSLC Marks Card');
   const [examRow, setExamRow] = useState({ examName: '', board: '', year: '', seatNo: '', totalMarks: '', obtainedMarks: '', percentage: '' });
+  const [customDraft, setCustomDraft] = useState({ departments: '', admissionQuotas: '', admissionTypes: '' });
+  const [showCustom, setShowCustom] = useState({});
   const [issuedBanner, setIssuedBanner] = useState(null);
 
   useEffect(() => {
     setForm(hydrateStudent(db, editingRecord));
     setActiveSection('personal');
   }, [editingRecord]);
-
-  // Check if admission is closed for the selected Basic Course + Year/Standard/Sem + Year Selection
-  const closedCycle = (db.masterSettings?.admissionCycles || []).find(
-    (c) =>
-      c.isClosed &&
-      (!c.dept || c.dept === form.dept) &&
-      (!c.semester || c.semester === form.semester) &&
-      (!c.yearSelection || c.yearSelection === form.admissionYearSelection)
-  );
 
   const handleAutoGenerate = (silent = false) => {
     const gen = generateMemberCredentials(db, 'student', {
@@ -215,6 +201,35 @@ export function StudentAdmissionForm({ editingRecord, onSaved, onCancelEdit }) {
     if (!silent) showToast('Generated Student ID, Code, Official College Email & Default Password!');
   };
 
+  const addCustomOption = (listKey, formField) => {
+    const val = (customDraft[listKey] || '').trim();
+    if (!val) return;
+    if (listKey === 'departments') {
+      const code = val.toUpperCase();
+      if (!db.departments.some((d) => d.code.toUpperCase() === code)) {
+        updateDb((prev) => ({
+          ...prev,
+          departments: [...prev.departments, { id: `DEPT-${Date.now().toString().slice(-4)}`, code, name: val }],
+        }), `Added ${terms.deptLabel} "${code}"`);
+      }
+      setForm((p) => ({ ...p, dept: code }));
+    } else {
+      const curr = admOpts[listKey] || [];
+      if (!curr.some((x) => x.toLowerCase() === val.toLowerCase())) {
+        updateDb((prev) => ({
+          ...prev,
+          masterSettings: {
+            ...prev.masterSettings,
+            admissionOptions: { ...getAdmissionOptions(prev), [listKey]: [...curr, val] },
+          },
+        }), `Added custom option "${val}"`);
+      }
+      setForm((p) => ({ ...p, [formField]: val }));
+    }
+    setCustomDraft((p) => ({ ...p, [listKey]: '' }));
+    setShowCustom((p) => ({ ...p, [listKey]: false }));
+  };
+
   const addExamRow = () => {
     if (!examRow.examName.trim()) {
       showToast('Enter Exam Name (e.g. 10th / 12th / PUC / NEET).', 'error');
@@ -232,10 +247,6 @@ export function StudentAdmissionForm({ editingRecord, onSaved, onCancelEdit }) {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!editingRecord && closedCycle) {
-      showToast('Admissions are CLOSED for this Basic Course / Year / Standard / Sem. Reopen Admission in the Roll Number panel to add more students.', 'error');
-      return;
-    }
     const fullName = buildFullName(form);
     if (!fullName) {
       setActiveSection('personal');
@@ -282,7 +293,6 @@ export function StudentAdmissionForm({ editingRecord, onSaved, onCancelEdit }) {
       middleName: form.middleName.trim(),
       lastName: form.lastName.trim(),
       dept: (form.dept || 'General').trim(),
-      admissionYearSelection: form.admissionYearSelection || '1st Year',
       idNumber: finalIdNumber,
       memberCode: finalCode,
       email: finalEmail,
@@ -302,12 +312,10 @@ export function StudentAdmissionForm({ editingRecord, onSaved, onCancelEdit }) {
       name: fullName,
       idNumber: finalIdNumber,
       memberCode: finalCode,
-      rollNumber: payload.rollNumber || 'Assigned when Admission Closes (A–Z)',
       email: finalEmail,
       password: finalPassword,
       dept: payload.dept,
       semester: payload.semester,
-      yearSelection: payload.admissionYearSelection,
     });
 
     if (!editingRecord) {
@@ -322,8 +330,7 @@ export function StudentAdmissionForm({ editingRecord, onSaved, onCancelEdit }) {
       `Student Name: ${issuedBanner.name}`,
       `${terms.idLabel} / ID Number: ${issuedBanner.idNumber}`,
       `Student Code: ${issuedBanner.memberCode}`,
-      `Roll Number: ${issuedBanner.rollNumber}`,
-      `Basic Course / Year-Std-Sem / Year: ${issuedBanner.dept} (${issuedBanner.semester} • ${issuedBanner.yearSelection})`,
+      `${terms.deptLabel} / ${terms.termLabel}: ${issuedBanner.dept} (${issuedBanner.semester})`,
       `Official College Email: ${issuedBanner.email}`,
       `Default Password: ${issuedBanner.password}`,
     ].join('\n');
@@ -332,6 +339,7 @@ export function StudentAdmissionForm({ editingRecord, onSaved, onCancelEdit }) {
   };
 
   const activeTabMeta = TABS.find((t) => t.id === activeSection) || TABS[0];
+  const deptOptions = db.departments.map((d) => d.code);
   const matchingSubjects = db.subjects.filter(
     (s) => s.semester === form.semester && (!form.dept || s.dept.toLowerCase() === form.dept.toLowerCase())
   );
@@ -353,20 +361,9 @@ export function StudentAdmissionForm({ editingRecord, onSaved, onCancelEdit }) {
           </div>
           <div className="grid-4" style={{ gap: 10, fontSize: 13 }}>
             <div><div className="card-sub">{terms.idLabel} / ID</div><code>{issuedBanner.idNumber}</code></div>
-            <div><div className="card-sub">Roll Number</div><code>{issuedBanner.rollNumber}</code></div>
+            <div><div className="card-sub">Student Code</div><code>{issuedBanner.memberCode}</code></div>
             <div><div className="card-sub">Official College Email</div><strong>{issuedBanner.email}</strong></div>
             <div><div className="card-sub">Default Password</div><code>{issuedBanner.password}</code></div>
-          </div>
-        </div>
-      )}
-
-      {!editingRecord && closedCycle && (
-        <div className="alert-panel alert-warning">
-          <div className="row">
-            <Lock size={16} />
-            <div>
-              <strong>Admission Closed</strong> for <strong>{closedCycle.dept || 'All Basic Courses'}</strong> &middot; <strong>{closedCycle.semester || 'All Semesters'}</strong> &middot; <strong>{closedCycle.yearSelection || 'All Years'}</strong> (closed on {closedCycle.closedAt}). Reopen Admission in the Roll Number Control card below to admit additional students.
-            </div>
           </div>
         </div>
       )}
@@ -377,7 +374,7 @@ export function StudentAdmissionForm({ editingRecord, onSaved, onCancelEdit }) {
             <div className="card-title">
               {editingRecord ? `Edit Student Admission Record (${editingRecord.usn})` : 'Student Information & Complete Admission Form'}
             </div>
-            <div className="card-sub">Every selection supports Customize &amp; Remove buttons. Roll Numbers are automatically assigned alphabetically (A–Z) when Admissions Close.</div>
+            <div className="card-sub">Dedicated student admission workflow — Personal Details, Admission Details, Address, Photo &amp; Signature, Documents, Examinations, Subjects, Fees, Insurance &amp; Skills.</div>
           </div>
           {editingRecord && <button type="button" className="btn btn-sm" onClick={onCancelEdit}>Cancel Edit</button>}
         </div>
@@ -403,10 +400,15 @@ export function StudentAdmissionForm({ editingRecord, onSaved, onCancelEdit }) {
           <div>
             <div className="stu-pane-header">{activeTabMeta.label}</div>
             <div className="stu-pane-body stack">
-              {/* 1. PERSONAL DETAILS */}
+              {/* 1. PERSONAL DETAILS (30 FIELDS FROM IMAGE) */}
               {activeSection === 'personal' && (
                 <div className="grid-3">
-                  <MasterSelect optionKey="studentTitles" label="Title" value={form.title} onChange={(val) => setForm({ ...form, title: val })} required allowEmpty={false} />
+                  <div className="field">
+                    <label>Title *</label>
+                    <select className="select" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })}>
+                      <option>MR.</option><option>MS.</option><option>MRS.</option><option>DR.</option>
+                    </select>
+                  </div>
                   <div className="field"><label>Last Name / Surname *</label><input className="input" placeholder="Enter Last Name" value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} required /></div>
                   <div className="field"><label>First Name *</label><input className="input" placeholder="Enter First Name" value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} required /></div>
 
@@ -414,7 +416,12 @@ export function StudentAdmissionForm({ editingRecord, onSaved, onCancelEdit }) {
                   <div className="field"><label>Middle Name</label><input className="input" placeholder="Enter Middle Name" value={form.middleName} onChange={(e) => setForm({ ...form, middleName: e.target.value })} /></div>
                   <div className="field"><label>Name As On Aadhaar Card</label><input className="input" placeholder="Enter Name As On Aadhaar" value={form.aadharName} onChange={(e) => setForm({ ...form, aadharName: e.target.value })} /></div>
 
-                  <MasterSelect optionKey="studentGenders" label="Gender" value={form.gender} onChange={(val) => setForm({ ...form, gender: val })} required allowEmpty={false} />
+                  <div className="field">
+                    <label>Gender *</label>
+                    <select className="select" value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value })}>
+                      <option value="MALE">MALE</option><option value="FEMALE">FEMALE</option><option value="OTHER">OTHER</option>
+                    </select>
+                  </div>
                   <div className="field"><label>Mobile *</label><input className="input" placeholder="+91 9876543210" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} required /></div>
                   <div className="field"><label>Phone</label><input className="input" placeholder="Enter Phone No." value={form.altPhone} onChange={(e) => setForm({ ...form, altPhone: e.target.value })} /></div>
 
@@ -424,87 +431,138 @@ export function StudentAdmissionForm({ editingRecord, onSaved, onCancelEdit }) {
 
                   <div className="field"><label>Date of Birth</label><input type="date" className="input" value={form.dob} onChange={(e) => setForm({ ...form, dob: e.target.value })} /></div>
                   <div className="field"><label>Place of Birth</label><input className="input" placeholder="Enter Place of Birth" value={form.placeOfBirth} onChange={(e) => setForm({ ...form, placeOfBirth: e.target.value })} /></div>
-                  <MasterSelect optionKey="maritalStatuses" label="Marital Status" value={form.maritalStatus} onChange={(val) => setForm({ ...form, maritalStatus: val })} allowEmpty={false} />
+                  <div className="field">
+                    <label>Marital Status</label>
+                    <select className="select" value={form.maritalStatus} onChange={(e) => setForm({ ...form, maritalStatus: e.target.value })}>
+                      <option>Single</option><option>Married</option><option>Other</option>
+                    </select>
+                  </div>
 
-                  <MasterSelect optionKey="motherTongues" label="Mother Tongue" value={form.motherTongue} onChange={(val) => setForm({ ...form, motherTongue: val })} emptyLabel="Please select mother tongue" />
-                  <MasterSelect optionKey="bloodGroups" label="Blood Group" value={form.bloodGroup} onChange={(val) => setForm({ ...form, bloodGroup: val })} emptyLabel="Please select blood group" />
+                  <div className="field">
+                    <label>Mother Tongue</label>
+                    <select className="select" value={form.motherTongue} onChange={(e) => setForm({ ...form, motherTongue: e.target.value })}>
+                      <option value="">Please select mother tongue</option>
+                      {admOpts.motherTongues.map((m) => <option key={m} value={m}>{m}</option>)}
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label>Blood Group</label>
+                    <select className="select" value={form.bloodGroup} onChange={(e) => setForm({ ...form, bloodGroup: e.target.value })}>
+                      <option value="">Please select blood group</option>
+                      {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((bg) => <option key={bg} value={bg}>{bg}</option>)}
+                    </select>
+                  </div>
                   <div className="field"><label>Identification Mark 1</label><input className="input" placeholder="Enter Identification Mark 1" value={form.identificationMark1} onChange={(e) => setForm({ ...form, identificationMark1: e.target.value })} /></div>
 
                   <div className="field"><label>Identification Mark 2</label><input className="input" placeholder="Enter Identification Mark 2" value={form.identificationMark2} onChange={(e) => setForm({ ...form, identificationMark2: e.target.value })} /></div>
-                  <MasterSelect optionKey="occupations" label="Occupation" value={form.occupation} onChange={(val) => setForm({ ...form, occupation: val })} allowEmpty={false} />
-                  <MasterSelect optionKey="nationalities" label="Nationality" value={form.nationality} onChange={(val) => setForm({ ...form, nationality: val })} allowEmpty={false} />
+                  <div className="field">
+                    <label>Occupation</label>
+                    <select className="select" value={form.occupation} onChange={(e) => setForm({ ...form, occupation: e.target.value })}>
+                      <option>Student</option><option>Intern / Resident</option><option>Working Professional</option><option>Research Scholar</option><option>Other</option>
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label>Nationality</label>
+                    <select className="select" value={form.nationality} onChange={(e) => setForm({ ...form, nationality: e.target.value })}>
+                      {admOpts.nationalities.map((n) => <option key={n} value={n}>{n}</option>)}
+                    </select>
+                  </div>
 
                   <div className="field"><label>Aadhaar No.</label><input className="input" placeholder="Enter Aadhaar No." value={form.aadharNo} onChange={(e) => setForm({ ...form, aadharNo: e.target.value })} /></div>
                   <div className="field"><label>PAN Card No.</label><input className="input" placeholder="Enter PAN Card No." value={form.panNo} onChange={(e) => setForm({ ...form, panNo: e.target.value.toUpperCase() })} /></div>
                   <div className="field"><label>State Of Domicile</label><input className="input" placeholder="e.g. Karnataka / Maharashtra" value={form.stateOfDomicile} onChange={(e) => setForm({ ...form, stateOfDomicile: e.target.value })} /></div>
 
-                  <MasterSelect optionKey="careerGoals" label="Career Goal" value={form.careerGoal} onChange={(val) => setForm({ ...form, careerGoal: val })} emptyLabel="Please select Career Goal" />
+                  <div className="field">
+                    <label>Career Goal</label>
+                    <select className="select" value={form.careerGoal} onChange={(e) => setForm({ ...form, careerGoal: e.target.value })}>
+                      <option value="">Please select Career Goal</option>
+                      {admOpts.careerGoals.map((cg) => <option key={cg} value={cg}>{cg}</option>)}
+                    </select>
+                  </div>
                   <div className="field"><label>Height (e.g., 5.8)</label><input className="input" placeholder="Enter Height e.g., 5.8" value={form.height} onChange={(e) => setForm({ ...form, height: e.target.value })} /></div>
                   <div className="field"><label>Weight (kg)</label><input className="input" placeholder="Enter Weight in kg" value={form.weight} onChange={(e) => setForm({ ...form, weight: e.target.value })} /></div>
 
                   <div className="field"><label>Distance From College (km)</label><input type="number" min="0" step="0.1" className="input" placeholder="0" value={form.distanceFromCollege} onChange={(e) => setForm({ ...form, distanceFromCollege: e.target.value })} /></div>
                   <div className="field"><label>PEN Number (11–12 alphanumeric)</label><input className="input" maxLength={12} placeholder="Enter PEN Number (11-12 alphanumeric)" value={form.penNumber} onChange={(e) => setForm({ ...form, penNumber: e.target.value.toUpperCase() })} /></div>
-                  <MasterSelect optionKey="scholarOptions" label="Is Scholar" value={form.isScholar} onChange={(val) => setForm({ ...form, isScholar: val })} allowEmpty={false} />
+                  <div className="field">
+                    <label>Is Scholar</label>
+                    <select className="select" value={form.isScholar} onChange={(e) => setForm({ ...form, isScholar: e.target.value })}>
+                      <option value="No">No</option><option value="Yes">Yes</option>
+                    </select>
+                  </div>
                 </div>
               )}
 
-              {/* 2. ADMISSION DETAILS — Renamed Basic Course, Year / Standard / Sem & Year Selection */}
+              {/* 2. ADMISSION DETAILS  */}
               {activeSection === 'admission' && (
                 <div className="grid-3">
                   <div className="field"><label>Admission Date</label><input type="date" className="input" value={form.admissionDate} onChange={(e) => setForm({ ...form, admissionDate: e.target.value })} /></div>
-                  <MasterSelect optionKey="academicYears" label="Academic Year" value={form.academicYear} onChange={(val) => setForm({ ...form, academicYear: val })} allowEmpty={false} />
+                  <div className="field"><label>Academic Year</label><input className="input" value={form.academicYear} onChange={(e) => setForm({ ...form, academicYear: e.target.value })} /></div>
 
-                  <MasterSelect
-                    optionKey="departments"
-                    label="Basic Course"
-                    value={form.dept}
-                    onChange={(val) => setForm({ ...form, dept: val })}
-                    emptyLabel="Select Basic Course..."
-                    required
-                  />
+                  <div className="field">
+                    <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
+                      <label>{terms.deptLabel} *</label>
+                      <button type="button" className="btn btn-sm btn-ghost" style={{ padding: '1px 6px', fontSize: 11 }} onClick={() => setShowCustom((p) => ({ ...p, departments: !p.departments }))}>+ Custom</button>
+                    </div>
+                    <select className="select" value={form.dept} onChange={(e) => setForm({ ...form, dept: e.target.value })} required>
+                      <option value="">Select {terms.deptLabel}...</option>
+                      {deptOptions.map((d) => <option key={d} value={d}>{d}</option>)}
+                      {form.dept && !deptOptions.includes(form.dept) && <option value={form.dept}>{form.dept}</option>}
+                    </select>
+                    {showCustom.departments && (
+                      <div className="row" style={{ flexWrap: 'nowrap', marginTop: 4 }}>
+                        <input className="input" style={{ padding: '5px 8px', fontSize: 12 }} placeholder={`New ${terms.deptLabel}...`} value={customDraft.departments} onChange={(e) => setCustomDraft((p) => ({ ...p, departments: e.target.value }))} />
+                        <button type="button" className="btn btn-sm btn-primary" onClick={() => addCustomOption('departments', 'dept')}>Add</button>
+                      </div>
+                    )}
+                  </div>
 
-                  <MasterSelect
-                    optionKey="semesters"
-                    label="Year / Standard / Sem"
-                    value={form.semester}
-                    onChange={(val) => setForm({ ...form, semester: val })}
-                    emptyLabel="Select Year / Standard / Sem..."
-                    required
-                  />
+                  <div className="field">
+                    <label>Admitted {terms.termLabel} *</label>
+                    <select className="select" value={form.semester} onChange={(e) => setForm({ ...form, semester: e.target.value })}>
+                      {db.masterSettings.semesters.map((s) => <option key={s} value={s}>{s}</option>)}
+                    </select>
+                  </div>
 
-                  <MasterSelect
-                    optionKey="admissionYears"
-                    label="Year Selection"
-                    value={form.admissionYearSelection}
-                    onChange={(val) => setForm({ ...form, admissionYearSelection: val })}
-                    emptyLabel="Select Year..."
-                    required
-                  />
+                  <div className="field">
+                    <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
+                      <label>Admission Quota</label>
+                      <button type="button" className="btn btn-sm btn-ghost" style={{ padding: '1px 6px', fontSize: 11 }} onClick={() => setShowCustom((p) => ({ ...p, admissionQuotas: !p.admissionQuotas }))}>+ Custom</button>
+                    </div>
+                    <select className="select" value={form.admissionQuota} onChange={(e) => setForm({ ...form, admissionQuota: e.target.value })}>
+                      {admOpts.admissionQuotas.map((q) => <option key={q} value={q}>{q}</option>)}
+                      {form.admissionQuota && !admOpts.admissionQuotas.includes(form.admissionQuota) && <option value={form.admissionQuota}>{form.admissionQuota}</option>}
+                    </select>
+                    {showCustom.admissionQuotas && (
+                      <div className="row" style={{ flexWrap: 'nowrap', marginTop: 4 }}>
+                        <input className="input" style={{ padding: '5px 8px', fontSize: 12 }} placeholder="New Quota..." value={customDraft.admissionQuotas} onChange={(e) => setCustomDraft((p) => ({ ...p, admissionQuotas: e.target.value }))} />
+                        <button type="button" className="btn btn-sm btn-primary" onClick={() => addCustomOption('admissionQuotas', 'admissionQuota')}>Add</button>
+                      </div>
+                    )}
+                  </div>
 
-                  <MasterSelect
-                    optionKey="admissionQuotas"
-                    label="Admission Quota"
-                    value={form.admissionQuota}
-                    onChange={(val) => setForm({ ...form, admissionQuota: val })}
-                  />
-
-                  <MasterSelect
-                    optionKey="admissionTypes"
-                    label="Admission Type"
-                    value={form.admissionType}
-                    onChange={(val) => setForm({ ...form, admissionType: val })}
-                  />
+                  <div className="field">
+                    <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
+                      <label>Admission Type</label>
+                      <button type="button" className="btn btn-sm btn-ghost" style={{ padding: '1px 6px', fontSize: 11 }} onClick={() => setShowCustom((p) => ({ ...p, admissionTypes: !p.admissionTypes }))}>+ Custom</button>
+                    </div>
+                    <select className="select" value={form.admissionType} onChange={(e) => setForm({ ...form, admissionType: e.target.value })}>
+                      {admOpts.admissionTypes.map((at) => <option key={at} value={at}>{at}</option>)}
+                      {form.admissionType && !admOpts.admissionTypes.includes(form.admissionType) && <option value={form.admissionType}>{form.admissionType}</option>}
+                    </select>
+                    {showCustom.admissionTypes && (
+                      <div className="row" style={{ flexWrap: 'nowrap', marginTop: 4 }}>
+                        <input className="input" style={{ padding: '5px 8px', fontSize: 12 }} placeholder="New Type..." value={customDraft.admissionTypes} onChange={(e) => setCustomDraft((p) => ({ ...p, admissionTypes: e.target.value }))} />
+                        <button type="button" className="btn btn-sm btn-primary" onClick={() => addCustomOption('admissionTypes', 'admissionType')}>Add</button>
+                      </div>
+                    )}
+                  </div>
 
                   <div className="field"><label>Previous School / College</label><input className="input" placeholder="Last attended institution" value={form.previousInstitution} onChange={(e) => setForm({ ...form, previousInstitution: e.target.value })} /></div>
                   <div className="field"><label>Parent / Guardian Name</label><input className="input" placeholder="Father / Mother / Guardian Name" value={form.parentName} onChange={(e) => setForm({ ...form, parentName: e.target.value })} /></div>
                   <div className="field"><label>Parent / Guardian Mobile</label><input className="input" placeholder="+91 ..." value={form.parentPhone} onChange={(e) => setForm({ ...form, parentPhone: e.target.value })} /></div>
                   <div className="field"><label>Parent Occupation</label><input className="input" placeholder="e.g. Agriculture / Business / Govt Service" value={form.parentOccupation} onChange={(e) => setForm({ ...form, parentOccupation: e.target.value })} /></div>
                   <div className="field"><label>RFID / Biometric Card No.</label><input className="input" placeholder="Student Smart ID / Biometric No." value={form.rfidBiometricNo} onChange={(e) => setForm({ ...form, rfidBiometricNo: e.target.value })} /></div>
-
-                  <div className="field">
-                    <label>Roll Number (Auto-Assigned Alphabetically on Admission Close)</label>
-                    <input className="input" value={form.rollNumber || 'Pending — Assigned A–Z when Admission Closes'} disabled />
-                  </div>
 
                   <div className="field">
                     <label>Student Portal Status (Activate / Deactivate)</label>
@@ -594,27 +652,28 @@ export function StudentAdmissionForm({ editingRecord, onSaved, onCancelEdit }) {
               {/* 5. DOCUMENTS DETAILS */}
               {activeSection === 'documents' && (
                 <div className="stack">
-                  <div className="grid-2" style={{ alignItems: 'end' }}>
-                    <MasterSelect
-                      optionKey="documentTypes"
-                      label="Document Type"
-                      value={docLabel}
-                      onChange={setDocLabel}
-                      allowEmpty={false}
+                  <div className="row">
+                    <select className="select" style={{ maxWidth: 260 }} value={docLabel} onChange={(e) => setDocLabel(e.target.value)}>
+                      <option>10th / SSLC Marks Card</option>
+                      <option>12th / PUC / Diploma Marks Card</option>
+                      <option>Transfer Certificate (TC)</option>
+                      <option>Migration / Study Certificate</option>
+                      <option>Aadhaar Card Copy</option>
+                      <option>Entrance Rank Card (CET / NEET / COMEDK / CLAT)</option>
+                      <option>Caste / Income Certificate</option>
+                      <option>Other Admission Document</option>
+                    </select>
+                    <FileUploadButton
+                      label="Upload Document (PDF / Image)"
+                      onUploaded={(f) => {
+                        setForm((p) => ({
+                          ...p,
+                          documents: [...(p.documents || []), { id: `DOC-${Date.now().toString().slice(-4)}`, docType: docLabel, ...f, uploadedAt: new Date().toISOString().slice(0, 10) }],
+                        }));
+                        showToast(`Attached ${docLabel}`);
+                      }}
+                      onError={(m) => showToast(m, 'error')}
                     />
-                    <div>
-                      <FileUploadButton
-                        label="Upload Document (PDF / Image)"
-                        onUploaded={(f) => {
-                          setForm((p) => ({
-                            ...p,
-                            documents: [...(p.documents || []), { id: `DOC-${Date.now().toString().slice(-4)}`, docType: docLabel, ...f, uploadedAt: new Date().toISOString().slice(0, 10) }],
-                          }));
-                          showToast(`Attached ${docLabel}`);
-                        }}
-                        onError={(m) => showToast(m, 'error')}
-                      />
-                    </div>
                   </div>
                   {(form.documents || []).length === 0 ? (
                     <div className="empty-box">No admission documents uploaded yet. Select a document type above and click Upload.</div>
@@ -681,10 +740,10 @@ export function StudentAdmissionForm({ editingRecord, onSaved, onCancelEdit }) {
               {activeSection === 'subjects' && (
                 <div className="stack">
                   <div className="card-sub">
-                    Allotted {terms.subjectLabel.toLowerCase()}s for <strong>{form.dept || 'All Basic Courses'}</strong> &middot; <strong>{form.semester}</strong>:
+                    Allotted {terms.subjectLabel.toLowerCase()}s for <strong>{form.dept || 'All Departments'}</strong> &middot; <strong>{form.semester}</strong>:
                   </div>
                   {matchingSubjects.length === 0 ? (
-                    <div className="empty-box">No {terms.subjectLabel.toLowerCase()}s allotted yet for {form.dept || 'this basic course'} ({form.semester}). Subjects allotted by HOD or Master will automatically appear in the Student Portal.</div>
+                    <div className="empty-box">No {terms.subjectLabel.toLowerCase()}s allotted yet for {form.dept || 'this department'} ({form.semester}). Subjects allotted by HOD or Master will automatically appear in the Student Portal.</div>
                   ) : (
                     <div className="table-wrap">
                       <table>
@@ -712,7 +771,12 @@ export function StudentAdmissionForm({ editingRecord, onSaved, onCancelEdit }) {
                   <div className="field"><label>Balance Due (Auto-Calculated)</label><input className="input" value={`₹${feeBalance.toLocaleString()}`} disabled /></div>
                   <div className="field"><label>Scholarship Scheme / Status</label><input className="input" placeholder="e.g. SSP / NSP / Merit / None" value={form.scholarship} onChange={(e) => setForm({ ...form, scholarship: e.target.value })} /></div>
                   <div className="field"><label>Fee Receipt Number</label><input className="input" placeholder="e.g. RCPT-2026-001" value={form.feeReceiptNo} onChange={(e) => setForm({ ...form, feeReceiptNo: e.target.value })} /></div>
-                  <MasterSelect optionKey="paymentModes" label="Payment Mode" value={form.feePaymentMode} onChange={(val) => setForm({ ...form, feePaymentMode: val })} allowEmpty={false} />
+                  <div className="field">
+                    <label>Payment Mode</label>
+                    <select className="select" value={form.feePaymentMode} onChange={(e) => setForm({ ...form, feePaymentMode: e.target.value })}>
+                      <option>UPI</option><option>Bank Transfer / NEFT</option><option>DD / Cheque</option><option>Cash</option><option>Scholarship Adjustment</option>
+                    </select>
+                  </div>
                 </div>
               )}
 
@@ -775,7 +839,7 @@ export function StudentAdmissionForm({ editingRecord, onSaved, onCancelEdit }) {
         </div>
 
         <div className="row">
-          <button className="btn btn-primary" type="submit" disabled={!editingRecord && Boolean(closedCycle)}>
+          <button className="btn btn-primary" type="submit">
             <Plus size={15} /> {editingRecord ? 'Update Student Admission Record' : 'Complete Student Admission & Issue Login'}
           </button>
           {editingRecord && <button type="button" className="btn" onClick={onCancelEdit}>Cancel</button>}

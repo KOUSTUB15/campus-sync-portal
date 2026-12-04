@@ -4,7 +4,6 @@ import {
   useCampusStore,
   getTerminology,
   semesterToYearLevel,
-  buildTitledName,
   PageHeader,
   EmptyState,
   EmployeeDetailsForm,
@@ -162,7 +161,7 @@ export default function AdmissionsCredentials() {
                       </div>
                     </div>
                   </td>
-                  <td><strong>{s.dept} &middot; {s.semester}</strong>{s.admissionYearSelection ? ` • ${s.admissionYearSelection}` : ''}{s.rollNumber ? <div><span className="badge badge-success">Roll: {s.rollNumber}</span></div> : null}<div className="card-sub">{s.admissionQuota || '—'} • {s.admissionType || 'Regular'}</div></td>
+                  <td><strong>{s.dept} &middot; {s.semester}</strong><div className="card-sub">{s.admissionQuota || '—'} • {s.admissionType || 'Regular'}</div></td>
                   <td>Paid ₹{(Number(s.feePaid) || 0).toLocaleString()} / ₹{(Number(s.feeTotal) || 0).toLocaleString()}</td>
                   <td><div>{s.email}</div><div className="card-sub">Pass: <code>{s.password}</code></div></td>
                   <td>
@@ -202,7 +201,7 @@ export default function AdmissionsCredentials() {
                 <tr key={refId}>
                   <td><code>{item.idNumber || refId}</code>{item.memberCode && <div className="card-sub">Code: <code>{item.memberCode}</code></div>}</td>
                   <td>
-                    <strong>{buildTitledName(item)}</strong>
+                    <strong>{item.name}</strong>
                     <div className="card-sub">{item.phone} • RFID: {item.rfidBiometricNo || '—'}</div>
                     {docs.length > 0 && <div className="row" style={{ marginTop: 4 }}>{docs.map((d) => <DownloadFileButton key={d.id} fileName={d.name} dataUrl={d.dataUrl} label={d.name.slice(0, 10)} />)}</div>}
                   </td>

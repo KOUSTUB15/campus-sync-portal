@@ -3,23 +3,23 @@ import {
   Shield,
   Compass,
   Sliders,
+  Wrench,
   Users,
   Briefcase,
   Layers,
+  FileText,
   BookOpen,
   Cloud,
   User,
-  Wallet,
-  FileBarChart2,
 } from 'lucide-react';
 import { StoreProvider, useCampusStore, AppShell, LoginScreen, ProfileSection } from '@campus/shared-core';
 import Dashboard from './pages/Dashboard.jsx';
 import InstitutionSettings from './pages/InstitutionSettings.jsx';
+import CustomizationCenter from './pages/CustomizationCenter.jsx';
 import PeopleManager from './pages/PeopleManager.jsx';
 import OfficeRolesManager from './pages/OfficeRolesManager.jsx';
-import AccountantMaster from './pages/AccountantMaster.jsx';
-import ReportsMaster from './pages/ReportsMaster.jsx';
 import MasterAllOps from './pages/MasterAllOps.jsx';
+import ReportsManager from './pages/ReportsManager.jsx';
 import LibraryMaster from './pages/LibraryMaster.jsx';
 import NoticesSync from './pages/NoticesSync.jsx';
 
@@ -32,7 +32,7 @@ function MasterWorkspace() {
       <LoginScreen
         portalId="master"
         heading="Master Portal Login"
-        tagline="Full institutional control across all 4 portals, roles, people, accountant, reports, academics &amp; library"
+        tagline="Full institutional control across all 4 portals, roles, people, academics & library"
       />
     );
   }
@@ -43,11 +43,11 @@ function MasterWorkspace() {
       items: [
         { id: 'dashboard', label: 'Portal Hub & Overview', icon: Compass },
         { id: 'settings', label: 'Institution & Field', icon: Sliders },
+        { id: 'customization', label: 'Customization Center', icon: Wrench },
         { id: 'people', label: 'Teachers, Students & Staff', icon: Users, badge: db.users.length },
         { id: 'roles', label: 'Office & Teacher Roles', icon: Briefcase, badge: (db.officeRoles || []).length + (db.teacherRoles || []).length },
-        { id: 'accountant', label: 'Accountant & Finance', icon: Wallet, badge: (db.financeRecords || []).length + (db.payrollRecords || []).length },
-        { id: 'reports', label: 'Reports & Filters', icon: FileBarChart2 },
         { id: 'allops', label: 'All-Portal Operations', icon: Layers },
+        { id: 'reports', label: 'Reports & PDF View', icon: FileText },
         { id: 'library', label: 'Library Available Books', icon: BookOpen },
         { id: 'sync', label: 'Notices & GitHub Sync', icon: Cloud },
       ],
@@ -64,11 +64,11 @@ function MasterWorkspace() {
     <AppShell portalId="master" icon={Shield} navGroups={navGroups} activeTab={tab} onTabChange={setTab}>
       {tab === 'dashboard' && <Dashboard onNavigate={setTab} />}
       {tab === 'settings' && <InstitutionSettings />}
+      {tab === 'customization' && <CustomizationCenter />}
       {tab === 'people' && <PeopleManager />}
       {tab === 'roles' && <OfficeRolesManager />}
-      {tab === 'accountant' && <AccountantMaster />}
-      {tab === 'reports' && <ReportsMaster />}
       {tab === 'allops' && <MasterAllOps />}
+      {tab === 'reports' && <ReportsManager />}
       {tab === 'library' && <LibraryMaster />}
       {tab === 'sync' && <NoticesSync />}
       {tab === 'profile' && <ProfileSection />}

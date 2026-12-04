@@ -194,8 +194,7 @@ export function ProfileSection() {
                 <table>
                   <tbody>
                     <tr><th>Admission Date &amp; Year</th><td>{studentRec.admissionDate || '—'} • {studentRec.academicYear || db.masterSettings.academicYear}</td></tr>
-                    <tr><th>Roll Number</th><td><code>{studentRec.rollNumber || 'Assigned when Admission Closes'}</code></td></tr>
-                    <tr><th>Basic Course / Year / Standard / Sem</th><td><strong>{studentRec.dept}</strong> • {studentRec.semester} • {studentRec.admissionYearSelection || `Year ${studentRec.academicYearLevel}`}</td></tr>
+                    <tr><th>{terms.deptLabel} / {terms.termLabel}</th><td><strong>{studentRec.dept}</strong> • {studentRec.semester} (Year {studentRec.academicYearLevel})</td></tr>
                     <tr><th>Quota &amp; Admission Type</th><td>{studentRec.admissionQuota || '—'} • {studentRec.admissionType || 'Regular'}</td></tr>
                     <tr><th>Eligibility Status</th><td><span className={`badge ${studentRec.eligibilityStatus === 'Year Back' ? 'badge-danger' : 'badge-success'}`}>{studentRec.eligibilityStatus}</span></td></tr>
                     <tr><th>Class Batch</th><td>{studentBatches.classBatches.map((b) => b.name).join(', ') || 'Not assigned by HOD yet'}</td></tr>
@@ -308,7 +307,7 @@ export function ProfileSection() {
           <div className="table-wrap">
             <table>
               <tbody>
-                <tr><th>Full Name</th><td><strong>{rec.title ? `${rec.title} ` : ''}{currentUser?.name}</strong></td></tr>
+                <tr><th>Full Name</th><td><strong>{currentUser?.name}</strong></td></tr>
                 <tr><th>ID Number</th><td><code>{rec.idNumber || currentUser?.refId}</code></td></tr>
                 <tr><th>Employee Code</th><td><code>{rec.memberCode || '—'}</code></td></tr>
                 <tr><th>College Login Email</th><td><strong>{currentUser?.email}</strong></td></tr>

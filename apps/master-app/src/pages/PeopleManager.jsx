@@ -1,149 +1,25 @@
-import React, { useState, useMemo } from 'react';
-import {
-  Edit3,
-  Trash2,
-  Search,
-  Download,
-  CheckCircle2,
-  XCircle,
-  Lock,
-  Unlock,
-  ListOrdered,
-  Eye,
-} from 'lucide-react';
+import React, { useState } from 'react';
+import { Edit3, Trash2, Search, Download, CheckCircle2, XCircle } from 'lucide-react';
 import {
   useCampusStore,
   getTerminology,
   semesterToYearLevel,
-  buildTitledName,
   PageHeader,
   EmptyState,
   EmployeeDetailsForm,
   StudentAdmissionForm,
-  MasterSelect,
   DownloadFileButton,
   exportToCSV,
 } from '@campus/shared-core';
 
 export default function PeopleManager() {
-  const { db, updateDb, showToast } = useCampusStore();
+  const { db, updateDb } = useCampusStore();
   const terms = getTerminology(db);
   const [subTab, setSubTab] = useState('students');
   const [search, setSearch] = useState('');
   const [editingTeacher, setEditingTeacher] = useState(null);
   const [editingStudent, setEditingStudent] = useState(null);
   const [editingWorker, setEditingWorker] = useState(null);
-
-  // Admission Close & Alphabetical Roll Number Allotment State
-  const [rollCfg, setRollCfg] = useState({
-    dept: '',
-    semester: '',
-    yearSelection: '',
-    prefix: '',
-    padDigits: 3,
-    startFrom: 1,
-  });
-  const [showRollPreview, setShowRollPreview] = useState(false);
-
-  const admissionCycles = db.masterSettings?.admissionCycles || [];
-
-  const matchingCohortStudents = useMemo(() => {
-    return (db.students || [])
-      .filter((s) =>
-        (!rollCfg.dept || s.dept === rollCfg.dept) &&
-        (!rollCfg.semester || s.semester === rollCfg.semester) &&
-        (!rollCfg.yearSelection || (s.admissionYearSelection || '') === rollCfg.yearSelection)
-      )
-      .sort((a, b) =>
-        (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }) ||
-        (a.firstName || '').localeCompare(b.firstName || '', undefined, { sensitivity: 'base' }) ||
-        (a.usn || '').localeCompare(b.usn || '')
-      );
-  }, [db.students, rollCfg.dept, rollCfg.semester, rollCfg.yearSelection]);
-
-  const currentCohortCycle = admissionCycles.find(
-    (c) =>
-      (c.dept || '') === (rollCfg.dept || '') &&
-      (c.semester || '') === (rollCfg.semester || '') &&
-      (c.yearSelection || '') === (rollCfg.yearSelection || '')
-  );
-
-  const buildRollNo = (index) => {
-    const num = (Number(rollCfg.startFrom) || 1) + index;
-    const pad = Math.max(1, Math.min(6, Number(rollCfg.padDigits) || 3));
-    const seq = String(num).padStart(pad, '0');
-    const cleanPrefix = (rollCfg.prefix || '').trim().toUpperCase();
-    return cleanPrefix ? `${cleanPrefix}${seq}` : seq;
-  };
-
-  const closeAdmissionAndAssignRolls = () => {
-    if (matchingCohortStudents.length === 0) {
-      showToast('No students found in the selected Basic Course / Year / Standard / Sem / Year Selection.', 'error');
-      return;
-    }
-    const today = new Date().toISOString().slice(0, 10);
-    const rollMap = {};
-    matchingCohortStudents.forEach((s, idx) => {
-      rollMap[s.usn] = buildRollNo(idx);
-    });
-
-    const cycleKey = `${rollCfg.dept || 'ALL'}|${rollCfg.semester || 'ALL'}|${rollCfg.yearSelection || 'ALL'}`;
-    const cycleRecord = {
-      id: currentCohortCycle?.id || `CYC-${Date.now().toString().slice(-4)}`,
-      key: cycleKey,
-      dept: rollCfg.dept || '',
-      semester: rollCfg.semester || '',
-      yearSelection: rollCfg.yearSelection || '',
-      isClosed: true,
-      closedAt: today,
-      rollPrefix: rollCfg.prefix || '',
-      rollPad: Number(rollCfg.padDigits) || 3,
-      assignedCount: matchingCohortStudents.length,
-    };
-
-    updateDb((prev) => ({
-      ...prev,
-      masterSettings: {
-        ...prev.masterSettings,
-        admissionCycles: [
-          cycleRecord,
-          ...(prev.masterSettings.admissionCycles || []).filter((c) => c.id !== cycleRecord.id && c.key !== cycleKey),
-        ],
-      },
-      students: prev.students.map((s) =>
-        rollMap[s.usn]
-          ? { ...s, rollNumber: rollMap[s.usn], rollAssignedAt: today, admissionClosed: true }
-          : s
-      ),
-      users: prev.users.map((u) =>
-        u.portal === 'student' && rollMap[u.refId]
-          ? { ...u, rollNumber: rollMap[u.refId] }
-          : u
-      ),
-    }), `Admission Closed! Assigned alphabetical (A–Z) Roll Numbers to ${matchingCohortStudents.length} student(s).`);
-  };
-
-  const reopenAdmissionCycle = (cycleId) => {
-    updateDb((prev) => ({
-      ...prev,
-      masterSettings: {
-        ...prev.masterSettings,
-        admissionCycles: (prev.masterSettings.admissionCycles || []).map((c) =>
-          c.id === cycleId ? { ...c, isClosed: false, reopenedAt: new Date().toISOString().slice(0, 10) } : c
-        ),
-      },
-    }), 'Admission Reopened! You can add more students and re-close to update alphabetical roll numbers.');
-  };
-
-  const removeAdmissionCycle = (cycleId) => {
-    updateDb((prev) => ({
-      ...prev,
-      masterSettings: {
-        ...prev.masterSettings,
-        admissionCycles: (prev.masterSettings.admissionCycles || []).filter((c) => c.id !== cycleId),
-      },
-    }), 'Admission cycle entry removed.');
-  };
 
   const handleSaveTeacher = (payload) => {
     const id = editingTeacher ? editingTeacher.id : payload.idNumber;
@@ -159,8 +35,7 @@ export default function PeopleManager() {
       refId: id,
       portal: 'teacher',
       subRole: subRoleLabel,
-      title: record.title || '',
-      name: buildTitledName(record),
+      name: record.name,
       email: record.email,
       password: record.password,
       phone: record.phone,
@@ -171,7 +46,7 @@ export default function PeopleManager() {
       ...prev,
       teachers: editingTeacher ? prev.teachers.map((t) => (t.id === id ? record : t)) : [record, ...prev.teachers],
       users: [...prev.users.filter((u) => !(u.refId === id && u.portal === 'teacher')), userAccount],
-    }), editingTeacher ? `Updated Teacher ${buildTitledName(record)}!` : `Added Teacher ${buildTitledName(record)} (${record.memberCode})!`);
+    }), editingTeacher ? `Updated Teacher ${record.name}!` : `Added Teacher ${record.name} (${record.memberCode})!`);
     setEditingTeacher(null);
   };
 
@@ -181,7 +56,6 @@ export default function PeopleManager() {
       ...payload,
       usn,
       idNumber: payload.idNumber || usn,
-      rollNumber: editingStudent?.rollNumber || payload.rollNumber || '',
       admissionDocs: payload.documents || [],
       academicYearLevel: semesterToYearLevel(payload.semester, db.masterSettings.semesters),
       eligibilityStatus: editingStudent?.eligibilityStatus || 'Eligible',
@@ -193,7 +67,6 @@ export default function PeopleManager() {
       refId: usn,
       portal: 'student',
       subRole: 'Student',
-      rollNumber: record.rollNumber,
       name: record.name,
       email: record.email,
       password: record.password,
@@ -224,8 +97,7 @@ export default function PeopleManager() {
       refId: id,
       portal: 'college',
       subRole: subRoleLabel,
-      title: record.title || '',
-      name: buildTitledName(record),
+      name: record.name,
       email: record.email,
       password: record.password,
       phone: record.phone,
@@ -236,7 +108,7 @@ export default function PeopleManager() {
       ...prev,
       officeWorkers: editingWorker ? prev.officeWorkers.map((w) => (w.id === id ? record : w)) : [record, ...prev.officeWorkers],
       users: [...prev.users.filter((u) => !(u.refId === id && u.portal === 'college')), userAccount],
-    }), editingWorker ? `Updated Office Worker ${buildTitledName(record)}!` : `Added Office Worker ${buildTitledName(record)} (${record.memberCode})!`);
+    }), editingWorker ? `Updated Office Worker ${record.name}!` : `Added Office Worker ${record.name} (${record.memberCode})!`);
     setEditingWorker(null);
   };
 
@@ -266,7 +138,6 @@ export default function PeopleManager() {
     if (subTab === 'students') {
       if (!db.students.length) return;
       exportToCSV('students-admission-directory.csv', db.students.map((s) => ({
-        Roll_Number: s.rollNumber || '',
         ID_Number: s.idNumber || s.usn,
         Student_Code: s.memberCode || '',
         Title: s.title || '',
@@ -286,18 +157,22 @@ export default function PeopleManager() {
         Marital_Status: s.maritalStatus || '',
         Mother_Tongue: s.motherTongue || '',
         Blood_Group: s.bloodGroup || '',
+        ID_Mark_1: s.identificationMark1 || '',
+        ID_Mark_2: s.identificationMark2 || '',
         Occupation: s.occupation || '',
         Nationality: s.nationality || '',
         Aadhaar_No: s.aadharNo || '',
         PAN_No: s.panNo || '',
         Domicile_State: s.stateOfDomicile || '',
         Career_Goal: s.careerGoal || '',
+        Height: s.height || '',
+        Weight_kg: s.weight || '',
+        Distance_km: s.distanceFromCollege || '',
         PEN_Number: s.penNumber || '',
         Is_Scholar: s.isScholar || '',
         Admission_Date: s.admissionDate || '',
-        Basic_Course: s.dept || '',
-        Year_Standard_Sem: s.semester || '',
-        Year_Selection: s.admissionYearSelection || '',
+        Department: s.dept || '',
+        Semester: s.semester || '',
         Quota: s.admissionQuota || '',
         Admission_Type: s.admissionType || '',
         Parent_Name: s.parentName || '',
@@ -316,11 +191,10 @@ export default function PeopleManager() {
     exportToCSV(`${subTab}-employee-directory.csv`, list.map((x) => ({
       ID_Number: x.idNumber || x.id,
       Code: x.memberCode || '',
-      Title: x.title || '',
       First_Name: x.firstName || '',
       Middle_Name: x.middleName || '',
       Last_Name: x.lastName || '',
-      Full_Name: buildTitledName(x),
+      Full_Name: x.name,
       Phone: x.phone || '',
       Personal_Email: x.personalEmail || '',
       College_Email: x.email || '',
@@ -353,7 +227,7 @@ export default function PeopleManager() {
 
   const renderEmployeeTable = (entityType, list, onEdit) => {
     const filtered = list.filter((x) =>
-      `${x.idNumber || x.id} ${x.memberCode || ''} ${x.title || ''} ${x.name} ${x.email} ${x.dept} ${x.designation || ''} ${x.rfidBiometricNo || ''} ${x.aadharNo || ''}`
+      `${x.idNumber || x.id} ${x.memberCode || ''} ${x.name} ${x.email} ${x.dept} ${x.designation || ''} ${x.rfidBiometricNo || ''} ${x.aadharNo || ''}`
         .toLowerCase()
         .includes(q)
     );
@@ -386,7 +260,7 @@ export default function PeopleManager() {
                     {item.memberCode && <div className="card-sub" style={{ marginTop: 2 }}>Code: <code>{item.memberCode}</code></div>}
                   </td>
                   <td>
-                    <strong>{buildTitledName(item)}</strong>
+                    <strong>{item.name}</strong>
                     <div className="card-sub">{item.phone} {item.bloodGroup ? `• ${item.bloodGroup}` : ''}</div>
                     {(item.rfidBiometricNo || item.aadharNo) && (
                       <div className="card-sub">RFID: {item.rfidBiometricNo || '—'} • Aadhaar: {item.aadharNo || '—'}</div>
@@ -434,14 +308,11 @@ export default function PeopleManager() {
   };
 
   const renderStudentTable = () => {
-    const filtered = db.students
-      .filter((s) =>
-        `${s.rollNumber || ''} ${s.idNumber || s.usn} ${s.memberCode || ''} ${s.name} ${s.email} ${s.dept} ${s.semester} ${s.admissionYearSelection || ''} ${s.penNumber || ''} ${s.aadharNo || ''}`
-          .toLowerCase()
-          .includes(q)
-      )
-      .sort((a, b) => (a.rollNumber || 'ZZZ').localeCompare(b.rollNumber || 'ZZZ') || (a.name || '').localeCompare(b.name || ''));
-
+    const filtered = db.students.filter((s) =>
+      `${s.idNumber || s.usn} ${s.memberCode || ''} ${s.name} ${s.email} ${s.dept} ${s.semester} ${s.penNumber || ''} ${s.aadharNo || ''}`
+        .toLowerCase()
+        .includes(q)
+    );
     if (filtered.length === 0) {
       return <EmptyState title="No Students Admitted Yet" message="Use the Student Information & Admission form above to admit a student." />;
     }
@@ -450,9 +321,9 @@ export default function PeopleManager() {
         <table>
           <thead>
             <tr>
-              <th>Roll No &amp; {terms.idLabel}</th>
+              <th>{terms.idLabel} &amp; Code</th>
               <th>Personal Details</th>
-              <th>Basic Course / Year / Std / Sem</th>
+              <th>Admission Details</th>
               <th>Fees Details</th>
               <th>Official Email &amp; Password</th>
               <th>Status</th>
@@ -467,11 +338,6 @@ export default function PeopleManager() {
               return (
                 <tr key={s.usn}>
                   <td>
-                    {s.rollNumber ? (
-                      <div style={{ marginBottom: 4 }}><span className="badge badge-success">Roll: {s.rollNumber}</span></div>
-                    ) : (
-                      <div style={{ marginBottom: 4 }}><span className="badge badge-warning">Roll Pending</span></div>
-                    )}
                     <code>{s.idNumber || s.usn}</code>
                     {s.memberCode && <div className="card-sub" style={{ marginTop: 2 }}>Code: <code>{s.memberCode}</code></div>}
                   </td>
@@ -494,7 +360,6 @@ export default function PeopleManager() {
                   </td>
                   <td>
                     <strong>{s.dept} &middot; {s.semester}</strong>
-                    {s.admissionYearSelection && <div className="card-sub">Year: <strong>{s.admissionYearSelection}</strong></div>}
                     <div className="card-sub">{s.admissionQuota || '—'} • {s.admissionType || 'Regular'}</div>
                     <div className="card-sub">
                       <span className={`badge ${s.eligibilityStatus === 'Year Back' ? 'badge-danger' : 'badge-success'}`}>{s.eligibilityStatus}</span>
@@ -536,11 +401,11 @@ export default function PeopleManager() {
     <div className="stack">
       <PageHeader
         title="Students Admission &amp; Employee Directory"
-        subtitle="Dedicated Student Admission (Basic Course, Year / Standard / Sem, Year Selection, Alphabetical Roll Numbers on Admission Close) + 4-Section Employee Details with Teacher Title."
+        subtitle="Dedicated Student Information &amp; Admission module for Students, plus 4-Section Employee Details (Personal, Service, Bank, Pay Scale) for Teachers &amp; Office Workers."
         actions={
           <div className="row">
             <Search size={15} color="var(--text-muted)" />
-            <input className="input" style={{ width: 220 }} placeholder={`Search name, Roll No, ${terms.idLabel}, code...`} value={search} onChange={(e) => setSearch(e.target.value)} />
+            <input className="input" style={{ width: 220 }} placeholder={`Search name, ${terms.idLabel}, PEN, code...`} value={search} onChange={(e) => setSearch(e.target.value)} />
             <button className="btn btn-sm" onClick={exportDirectory}><Download size={14} /> Export CSV</button>
           </div>
         }
@@ -555,89 +420,6 @@ export default function PeopleManager() {
       {subTab === 'students' && (
         <div className="stack">
           <StudentAdmissionForm editingRecord={editingStudent} onSaved={handleSaveStudent} onCancelEdit={() => setEditingStudent(null)} />
-
-          {/* ADMISSION CLOSE & ALPHABETICAL ROLL NUMBER ALLOTMENT */}
-          <div className="roll-banner stack">
-            <div className="row" style={{ justifyContent: 'space-between' }}>
-              <div className="row">
-                <ListOrdered size={18} color="var(--accent)" />
-                <div>
-                  <div className="card-title">Admission Closure &amp; Alphabetical Roll Number Allotment (A &rarr; Z)</div>
-                  <div className="card-sub">After adding all students for a Basic Course / Year / Standard / Sem, close admissions here to automatically assign alphabetical Roll Numbers.</div>
-                </div>
-              </div>
-              <span className={`badge ${currentCohortCycle?.isClosed ? 'badge-danger' : 'badge-success'}`}>
-                {currentCohortCycle?.isClosed ? `Admission CLOSED (${currentCohortCycle.closedAt})` : `Admission OPEN (${matchingCohortStudents.length} students)`}
-              </span>
-            </div>
-
-            <div className="grid-3">
-              <MasterSelect optionKey="departments" label="Basic Course" value={rollCfg.dept} onChange={(val) => setRollCfg({ ...rollCfg, dept: val })} emptyLabel="All Basic Courses" />
-              <MasterSelect optionKey="semesters" label="Year / Standard / Sem" value={rollCfg.semester} onChange={(val) => setRollCfg({ ...rollCfg, semester: val })} emptyLabel="All Terms" />
-              <MasterSelect optionKey="admissionYears" label="Year Selection" value={rollCfg.yearSelection} onChange={(val) => setRollCfg({ ...rollCfg, yearSelection: val })} emptyLabel="All Years" />
-              <div className="field"><label>Roll Number Prefix (Optional, e.g. 26CSE- or blank)</label><input className="input" placeholder="e.g. 26CS or leave blank for 001, 002..." value={rollCfg.prefix} onChange={(e) => setRollCfg({ ...rollCfg, prefix: e.target.value })} /></div>
-              <div className="field"><label>Number of Digits (Padding)</label><input type="number" min="1" max="6" className="input" value={rollCfg.padDigits} onChange={(e) => setRollCfg({ ...rollCfg, padDigits: e.target.value })} /></div>
-              <div className="field"><label>Start Sequence From</label><input type="number" min="1" className="input" value={rollCfg.startFrom} onChange={(e) => setRollCfg({ ...rollCfg, startFrom: e.target.value })} /></div>
-            </div>
-
-            <div className="row">
-              <button type="button" className="btn btn-sm" onClick={() => setShowRollPreview((p) => !p)}>
-                <Eye size={14} /> {showRollPreview ? 'Hide' : 'Preview'} Alphabetical Order ({matchingCohortStudents.length})
-              </button>
-              <button type="button" className="btn btn-primary" onClick={closeAdmissionAndAssignRolls}>
-                <Lock size={14} /> Close Admission &amp; Assign Alphabetical Roll Numbers
-              </button>
-              {currentCohortCycle?.isClosed && (
-                <button type="button" className="btn btn-warning" onClick={() => reopenAdmissionCycle(currentCohortCycle.id)}>
-                  <Unlock size={14} /> Reopen Admission
-                </button>
-              )}
-            </div>
-
-            {showRollPreview && (
-              matchingCohortStudents.length === 0 ? (
-                <div className="empty-box">No students match the selected Basic Course / Year / Standard / Sem / Year Selection.</div>
-              ) : (
-                <div className="table-wrap">
-                  <table>
-                    <thead><tr><th>#</th><th>Assigned Roll No (A → Z)</th><th>Student Name</th><th>Basic Course / Term / Year</th><th>Current Roll</th></tr></thead>
-                    <tbody>
-                      {matchingCohortStudents.map((s, idx) => (
-                        <tr key={s.usn}>
-                          <td>{idx + 1}</td>
-                          <td><span className="badge badge-info">{buildRollNo(idx)}</span></td>
-                          <td><strong>{s.name}</strong> ({s.usn})</td>
-                          <td>{s.dept} • {s.semester} • {s.admissionYearSelection || '—'}</td>
-                          <td>{s.rollNumber || 'Not Assigned'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )
-            )}
-
-            {admissionCycles.length > 0 && (
-              <div className="stack" style={{ gap: 6, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
-                <strong style={{ fontSize: 12.5 }}>Tracked Admission Cycles ({admissionCycles.length})</strong>
-                <div className="row" style={{ gap: 8 }}>
-                  {admissionCycles.map((c) => (
-                    <div key={c.id} className="row" style={{ padding: '6px 10px', borderRadius: 4, border: '1px solid var(--border)', background: 'var(--surface-elevated)' }}>
-                      <span style={{ fontSize: 12 }}>
-                        <strong>{c.dept || 'All Courses'}</strong> • {c.semester || 'All Terms'} • {c.yearSelection || 'All Years'} ({c.assignedCount} rolled)
-                      </span>
-                      <span className={`badge ${c.isClosed ? 'badge-danger' : 'badge-success'}`}>{c.isClosed ? 'Closed' : 'Open'}</span>
-                      {c.isClosed && (
-                        <button type="button" className="btn btn-xs" onClick={() => reopenAdmissionCycle(c.id)}><Unlock size={11} /> Reopen</button>
-                      )}
-                      <button type="button" className="btn btn-xs btn-danger" onClick={() => removeAdmissionCycle(c.id)} title="Remove Cycle"><Trash2 size={11} /></button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
           <div className="card">{renderStudentTable()}</div>
         </div>
       )}

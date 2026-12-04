@@ -12,7 +12,7 @@ export function loadLocalState(fallbackDb) {
     const meta = JSON.parse(localStorage.getItem(META_KEY) || '{}');
     if (raw) {
       const parsed = JSON.parse(raw);
-      return { db: { ...fallbackDb, ...parsed, masterSettings: { ...fallbackDb.masterSettings, ...(parsed.masterSettings || {}) } }, updatedAt: meta.updatedAt || Date.now() };
+      return { db: { ...fallbackDb, ...parsed }, updatedAt: meta.updatedAt || Date.now() };
     }
   } catch {
     // ignore corrupted storage
