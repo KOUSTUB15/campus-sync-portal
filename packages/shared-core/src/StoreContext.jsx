@@ -91,7 +91,7 @@ export function StoreProvider({ portalRole, children }) {
   const applyRemote = useCallback((remoteDb, remoteTs, source) => {
     if (!remoteDb) return;
     if (remoteTs && remoteTs <= lastUpdatedRef.current) return;
-    const merged = { ...EMPTY_DB, ...remoteDb };
+    const merged = { ...EMPTY_DB, ...remoteDb, masterSettings: { ...EMPTY_DB.masterSettings, ...(remoteDb.masterSettings || {}) } };
     lastUpdatedRef.current = remoteTs || Date.now();
     saveLocalState(merged, lastUpdatedRef.current);
     setDb(merged);

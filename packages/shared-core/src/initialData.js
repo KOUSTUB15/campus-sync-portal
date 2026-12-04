@@ -136,7 +136,6 @@ export const DEFAULT_TEACHER_ROLE_TEMPLATES = [
   },
 ];
 
-
 export const DEFAULT_SERVICE_OPTIONS = {
   staffCategories: [
     'Teaching Staff',
@@ -187,7 +186,6 @@ export const DEFAULT_SERVICE_OPTIONS = {
   ],
 };
 
-
 export const DEFAULT_ADMISSION_OPTIONS = {
   admissionQuotas: ['Govt / CET / NEET', 'Management', 'NRI', 'Scholarship', 'Sports / Defense', 'General Merit'],
   admissionTypes: ['Regular Admission', 'Lateral Entry', 'Transfer Admission', 'Readmission', 'Spot Admission'],
@@ -196,8 +194,84 @@ export const DEFAULT_ADMISSION_OPTIONS = {
   careerGoals: ['Higher Studies (M.Tech / MD / MS / MBA)', 'Software / Core Industry Placement', 'Clinical Practice / Hospital Residency', 'Civil Services / Govt Sector', 'Entrepreneurship / Startup', 'Research & Academia', 'Other'],
 };
 
+export const DEFAULT_CUSTOM_SELECT_OPTIONS = {
+  teacherTitles: ['Dr.', 'Prof.', 'Assoc. Prof.', 'Asst. Prof.', 'Mr.', 'Ms.', 'Mrs.', 'Er.'],
+  studentTitles: ['MR.', 'MS.', 'MRS.', 'DR.'],
+  genders: ['Male', 'Female', 'Other'],
+  studentGenders: ['MALE', 'FEMALE', 'OTHER'],
+  maritalStatuses: ['Single', 'Married', 'Other'],
+  bloodGroups: ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'],
+  occupations: ['Student', 'Intern / Resident', 'Working Professional', 'Research Scholar', 'Other'],
+  scholarOptions: ['No', 'Yes'],
+  admissionYears: ['1st Year', '2nd Year', '3rd Year', '4th Year', '5th Year'],
+  academicYears: ['2024-2025', '2025-2026', '2026-2027', '2027-2028', '2028-2029'],
+  documentTypes: [
+    '10th / SSLC Marks Card',
+    '12th / PUC / Diploma Marks Card',
+    'Transfer Certificate (TC)',
+    'Migration / Study Certificate',
+    'Aadhaar Card Copy',
+    'Entrance Rank Card (CET / NEET / COMEDK / CLAT)',
+    'Caste / Income Certificate',
+    'Other Admission Document',
+  ],
+  paymentModes: ['UPI', 'Bank Transfer / NEFT', 'RTGS / IMPS', 'DD / Cheque', 'Cash', 'Card', 'Scholarship Adjustment'],
+  feeHeads: [
+    'Tuition Fee',
+    'Admission Fee',
+    'Laboratory / Practical Fee',
+    'Library Fee',
+    'Examination Fee',
+    'Development Fee',
+    'Hostel Fee',
+    'Transport Fee',
+    'Sports & Cultural Fee',
+    'Miscellaneous Fee',
+  ],
+  salaryHeads: [
+    'Monthly Salary',
+    'Festival Bonus',
+    'Arrears',
+    'Overtime / Extra Classes',
+    'Exam Duty Honorarium',
+    'Research Incentive',
+    'Reimbursement',
+  ],
+  salaryStatuses: ['Paid', 'Pending', 'Processed', 'On Hold'],
+  financeTypes: ['Fee Receipt', 'Salary', 'Scholarship', 'Expense', 'Grant / Other Income', 'Fee Refund', 'Vendor Payment'],
+  expenseCategories: [
+    'Salaries & Wages',
+    'Electricity & Water',
+    'Lab & Practical Equipment',
+    'Library Books & Journals',
+    'Campus Maintenance',
+    'IT & Internet',
+    'Events & Seminars',
+    'Stationery & Printing',
+    'Transport & Fuel',
+    'Audit, Legal & Affiliation',
+    'Scholarships & Aid',
+    'Other',
+  ],
+  libraryCategories: ['Textbook', 'Reference', 'E-Journal', 'Competitive Exam', 'Research Thesis', 'Magazine / Periodical'],
+  noticeAudiences: ['All Portals', 'College Only', 'Teachers Only', 'Students Only'],
+  noticePriorities: ['High', 'Medium', 'Normal'],
+  subjectTypes: ['Theory', 'Lab', 'Practical', 'Theory + Lab', 'Elective', 'Project / Seminar'],
+  batchTypes: ['Class', 'Practical'],
+  calendarCategories: ['Academic', 'Exam', 'Holiday', 'Meeting', 'Event', 'Admission'],
+  certificateTypes: [
+    'Bonafide Certificate',
+    'Study Certificate',
+    'Transfer Certificate (TC)',
+    'Conduct Certificate',
+    'NOC',
+    'Provisional Degree',
+    'Fee Clearance Certificate',
+  ],
+};
+
 export const EMPTY_DB = {
-  version: '10.0.0',
+  version: '11.0.0',
   initialized: false,
   masterSettings: {
     institutionName: '',
@@ -219,6 +293,8 @@ export const EMPTY_DB = {
     maxMarks: 100,
     serviceOptions: { ...DEFAULT_SERVICE_OPTIONS },
     admissionOptions: { ...DEFAULT_ADMISSION_OPTIONS },
+    customSelectOptions: { ...DEFAULT_CUSTOM_SELECT_OPTIONS },
+    admissionCycles: [],
     masterProfile: {
       dob: '',
       gender: '',
@@ -263,6 +339,9 @@ export const EMPTY_DB = {
   startups: [],
   researchPapers: [],
   financeRecords: [],
+  feeStructures: [],
+  payrollRecords: [],
+  savedReportFilters: [],
   officeTasks: [],
   otpLogs: [],
 };
@@ -355,7 +434,6 @@ export function getTeacherEffectiveModules(db, teacher) {
       fallback.modules.forEach((m) => moduleSet.add(m));
       return;
     }
-    // Any brand-new free-text custom teacher role defaults to Faculty teaching modules until customized in Master
     ['fac_subjects', 'fac_qa', 'fac_replace', 'fac_projects'].forEach((m) => moduleSet.add(m));
   });
 
@@ -380,17 +458,43 @@ export function isReplacementActive(rep) {
 export function getServiceOptions(db) {
   const saved = db?.masterSettings?.serviceOptions || {};
   return {
-    staffCategories: Array.isArray(saved.staffCategories) && saved.staffCategories.length ? saved.staffCategories : DEFAULT_SERVICE_OPTIONS.staffCategories,
-    appointmentTypes: Array.isArray(saved.appointmentTypes) && saved.appointmentTypes.length ? saved.appointmentTypes : DEFAULT_SERVICE_OPTIONS.appointmentTypes,
-    designations: Array.isArray(saved.designations) && saved.designations.length ? saved.designations : DEFAULT_SERVICE_OPTIONS.designations,
-    userTypes: Array.isArray(saved.userTypes) && saved.userTypes.length ? saved.userTypes : DEFAULT_SERVICE_OPTIONS.userTypes,
+    staffCategories: Array.isArray(saved.staffCategories) ? saved.staffCategories : DEFAULT_SERVICE_OPTIONS.staffCategories,
+    appointmentTypes: Array.isArray(saved.appointmentTypes) ? saved.appointmentTypes : DEFAULT_SERVICE_OPTIONS.appointmentTypes,
+    designations: Array.isArray(saved.designations) ? saved.designations : DEFAULT_SERVICE_OPTIONS.designations,
+    userTypes: Array.isArray(saved.userTypes) ? saved.userTypes : DEFAULT_SERVICE_OPTIONS.userTypes,
   };
+}
+
+export function getAdmissionOptions(db) {
+  const saved = db?.masterSettings?.admissionOptions || {};
+  return {
+    admissionQuotas: Array.isArray(saved.admissionQuotas) ? saved.admissionQuotas : DEFAULT_ADMISSION_OPTIONS.admissionQuotas,
+    admissionTypes: Array.isArray(saved.admissionTypes) ? saved.admissionTypes : DEFAULT_ADMISSION_OPTIONS.admissionTypes,
+    motherTongues: Array.isArray(saved.motherTongues) ? saved.motherTongues : DEFAULT_ADMISSION_OPTIONS.motherTongues,
+    nationalities: Array.isArray(saved.nationalities) ? saved.nationalities : DEFAULT_ADMISSION_OPTIONS.nationalities,
+    careerGoals: Array.isArray(saved.careerGoals) ? saved.careerGoals : DEFAULT_ADMISSION_OPTIONS.careerGoals,
+  };
+}
+
+export function getCustomSelectOptions(db, key) {
+  const saved = db?.masterSettings?.customSelectOptions || {};
+  if (Array.isArray(saved[key])) return saved[key];
+  if (Array.isArray(DEFAULT_CUSTOM_SELECT_OPTIONS[key])) return DEFAULT_CUSTOM_SELECT_OPTIONS[key];
+  return [];
 }
 
 export function buildFullName(record) {
   const parts = [record?.firstName, record?.middleName, record?.lastName].map((x) => (x || '').trim()).filter(Boolean);
   if (parts.length) return parts.join(' ');
   return (record?.name || '').trim();
+}
+
+export function buildTitledName(record) {
+  const full = buildFullName(record);
+  const t = (record?.title || '').trim();
+  if (!t) return full;
+  if (full.toLowerCase().startsWith(t.toLowerCase())) return full;
+  return `${t} ${full}`.trim();
 }
 
 export function generateMemberCredentials(db, entityType, draft = {}) {
@@ -413,7 +517,6 @@ export function generateMemberCredentials(db, entityType, draft = {}) {
   const list = entityType === 'teacher' ? (db?.teachers || []) : entityType === 'office' ? (db?.officeWorkers || []) : (db?.students || []);
   let seqNum = list.length + 1;
 
-  // Ensure unique ID Number
   const existingIds = new Set([
     ...(db?.teachers || []).map((t) => String(t.idNumber || t.id || '').toUpperCase()),
     ...(db?.officeWorkers || []).map((w) => String(w.idNumber || w.id || '').toUpperCase()),
@@ -449,7 +552,6 @@ export function generateMemberCredentials(db, entityType, draft = {}) {
     suffix += 1;
   }
 
-  // Default password derived from First Name + DOB year / last 4 digits of phone / academic year
   const firstCap = firstClean.charAt(0).toUpperCase() + firstClean.slice(1, 8);
   const phoneDigits = String(draft.phone || '').replace(/\D/g, '');
   const dobYear = draft.dob ? String(draft.dob).slice(0, 4) : '';
@@ -460,15 +562,4 @@ export function generateMemberCredentials(db, entityType, draft = {}) {
   }
 
   return { idNumber, memberCode, collegeEmail, defaultPassword };
-}
-
-export function getAdmissionOptions(db) {
-  const saved = db?.masterSettings?.admissionOptions || {};
-  return {
-    admissionQuotas: Array.isArray(saved.admissionQuotas) && saved.admissionQuotas.length ? saved.admissionQuotas : DEFAULT_ADMISSION_OPTIONS.admissionQuotas,
-    admissionTypes: Array.isArray(saved.admissionTypes) && saved.admissionTypes.length ? saved.admissionTypes : DEFAULT_ADMISSION_OPTIONS.admissionTypes,
-    motherTongues: Array.isArray(saved.motherTongues) && saved.motherTongues.length ? saved.motherTongues : DEFAULT_ADMISSION_OPTIONS.motherTongues,
-    nationalities: Array.isArray(saved.nationalities) && saved.nationalities.length ? saved.nationalities : DEFAULT_ADMISSION_OPTIONS.nationalities,
-    careerGoals: Array.isArray(saved.careerGoals) && saved.careerGoals.length ? saved.careerGoals : DEFAULT_ADMISSION_OPTIONS.careerGoals,
-  };
 }

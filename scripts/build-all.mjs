@@ -203,4 +203,4 @@ const landingHtml = `<!DOCTYPE html>
 fs.writeFileSync(path.join(outRoot, 'index.html'), landingHtml);
 fs.writeFileSync(path.join(outRoot, '404.html'), landingHtml);
 fs.writeFileSync(path.join(outRoot, '.nojekyll'), '');
-console.log('\nAll 4 Android-installable v10 apps built cleanly into ./dist-pages !');
+console.log('\nAll 4 Android-installable v11 apps built cleanly into ./dist-pages !');
