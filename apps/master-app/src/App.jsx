@@ -63,7 +63,7 @@ function MasterWorkspace() {
   return (
     <AppShell portalId="master" icon={Shield} navGroups={navGroups} activeTab={tab} onTabChange={setTab}>
       {tab === 'dashboard' && <Dashboard onNavigate={setTab} />}
-      {tab === 'settings' && <InstitutionSettings />}
+      {tab === 'settings' && <InstitutionSettings onNavigate={setTab} />}
       {tab === 'customization' && <CustomizationCenter />}
       {tab === 'people' && <PeopleManager />}
       {tab === 'roles' && <OfficeRolesManager />}

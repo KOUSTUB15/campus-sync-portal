@@ -11,7 +11,6 @@ import {
   Modal,
   exportToCSV,
   escapeHtml,
-  printDocumentHtml,
 } from '@campus/shared-core';
 
 export default function ReportsManager() {
@@ -121,6 +120,20 @@ export default function ReportsManager() {
     employees: { title: 'All Employees Consolidated Report', col4: 'Designation / Group', col5: 'Category & Appointment', col7: 'Actual Pay' },
   }[reportType];
 
+  const filterSummary = [
+    filters.dept && `${terms.deptLabel}: ${filters.dept}`,
+    filters.semester && `${terms.termLabel}: ${filters.semester}`,
+    filters.quota && `Quota: ${filters.quota}`,
+    filters.admissionType && `Admission Type: ${filters.admissionType}`,
+    filters.designation && `Designation: ${filters.designation}`,
+    filters.staffCategory && `Category: ${filters.staffCategory}`,
+    filters.appointmentType && `Appointment: ${filters.appointmentType}`,
+    filters.status !== 'all' && `Status: ${filters.status}`,
+    filters.search && `Search: "${filters.search}"`,
+  ]
+    .filter(Boolean)
+    .join(' | ') || 'All Records (No Filters)';
+
   const handleExportCsv = () => {
     if (!rows.length) return;
     exportToCSV(
@@ -143,19 +156,6 @@ export default function ReportsManager() {
   const buildReportHtml = () => {
     const inst = db.masterSettings.institutionName || 'Campus Institution';
     const generatedOn = new Date().toLocaleString();
-    const filterSummary = [
-      filters.dept && `${terms.deptLabel}: ${filters.dept}`,
-      filters.semester && `${terms.termLabel}: ${filters.semester}`,
-      filters.quota && `Quota: ${filters.quota}`,
-      filters.admissionType && `Admission Type: ${filters.admissionType}`,
-      filters.designation && `Designation: ${filters.designation}`,
-      filters.staffCategory && `Category: ${filters.staffCategory}`,
-      filters.appointmentType && `Appointment: ${filters.appointmentType}`,
-      filters.status !== 'all' && `Status: ${filters.status}`,
-      filters.search && `Search: "${filters.search}"`,
-    ]
-      .filter(Boolean)
-      .join(' | ') || 'All Records (No Filters)';
 
     const bodyRows = rows
       .map(
@@ -175,7 +175,7 @@ export default function ReportsManager() {
       .join('');
 
     return `
-      <div class="doc-box" style="max-width: 100%; padding: 20px;">
+      <div class="doc-box">
         <h1>${escapeHtml(inst)}</h1>
         <div class="sub">
           <strong>${escapeHtml(reportMeta.title)}</strong> &middot; Academic Year ${escapeHtml(db.masterSettings.academicYear || '')}<br/>
@@ -203,14 +203,45 @@ export default function ReportsManager() {
 
   const openPrintPdfWindow = () => {
     if (!rows.length) return;
-    printDocumentHtml(reportMeta.title, buildReportHtml());
+    const html = `<!DOCTYPE html><html><head><title>${escapeHtml(reportMeta.title)}</title>
+      <style>
+        @page { size: A4 landscape; margin: 12mm; }
+        * { box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; color: #1a1a19; margin: 0; padding: 12px; }
+        .doc-box { width: 100%; border: 1.5px solid #0f4c81; border-radius: 4px; padding: 18px; }
+        h1 { font-size: 18px; margin: 0 0 4px; text-align: center; color: #0f4c81; }
+        .sub { text-align: center; color: #4c4c48; font-size: 12px; margin-bottom: 14px; line-height: 1.5; }
+        table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+        th, td { border: 1px solid #c5c5be; padding: 6px 8px; text-align: left; vertical-align: top; word-break: break-word; }
+        th { background: #ecece8; font-weight: 700; }
+      </style></head><body>${buildReportHtml()}</body></html>`;
+
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+    const doc = iframe.contentWindow.document;
+    doc.open();
+    doc.write(html);
+    doc.close();
+    iframe.contentWindow.focus();
+    setTimeout(() => {
+      iframe.contentWindow.print();
+      setTimeout(() => {
+        if (iframe.parentNode) document.body.removeChild(iframe);
+      }, 1500);
+    }, 150);
   };
 
   return (
     <div className="stack">
       <PageHeader
         title="Master Reports & PDF View"
-        subtitle="Filter Students, Teachers, Office Workers, or Consolidated Employees, inspect cleanly aligned tables, export CSV, or open formatted PDF View."
+        subtitle="Filter Students, Teachers, Office Workers, or Consolidated Employees, export CSV, or open formatted A4 PDF View."
         actions={
           <div className="report-toolbar">
             <button type="button" className="btn btn-sm" disabled={!rows.length} onClick={handleExportCsv}>
@@ -233,17 +264,17 @@ export default function ReportsManager() {
         <StatCard label="Filtered Rows" value={rows.length} hint={reportMeta.title} icon={FileText} />
       </div>
 
-      <div className="tabs report-tabs">
-        <button className={`tab-btn ${reportType === 'students' ? 'active' : ''}`} onClick={() => { setReportType('students'); resetFilters(); }}>
+      <div className="report-tabs">
+        <button type="button" className={`tab-btn ${reportType === 'students' ? 'active' : ''}`} onClick={() => { setReportType('students'); resetFilters(); }}>
           Students Report ({(db.students || []).length})
         </button>
-        <button className={`tab-btn ${reportType === 'teachers' ? 'active' : ''}`} onClick={() => { setReportType('teachers'); resetFilters(); }}>
+        <button type="button" className={`tab-btn ${reportType === 'teachers' ? 'active' : ''}`} onClick={() => { setReportType('teachers'); resetFilters(); }}>
           Teachers Report ({(db.teachers || []).length})
         </button>
-        <button className={`tab-btn ${reportType === 'office' ? 'active' : ''}`} onClick={() => { setReportType('office'); resetFilters(); }}>
+        <button type="button" className={`tab-btn ${reportType === 'office' ? 'active' : ''}`} onClick={() => { setReportType('office'); resetFilters(); }}>
           Office Workers Report ({(db.officeWorkers || []).length})
         </button>
-        <button className={`tab-btn ${reportType === 'employees' ? 'active' : ''}`} onClick={() => { setReportType('employees'); resetFilters(); }}>
+        <button type="button" className={`tab-btn ${reportType === 'employees' ? 'active' : ''}`} onClick={() => { setReportType('employees'); resetFilters(); }}>
           All Employees ({(db.teachers || []).length + (db.officeWorkers || []).length})
         </button>
       </div>
@@ -393,10 +424,11 @@ export default function ReportsManager() {
         open={pdfPreviewOpen}
         onClose={() => setPdfPreviewOpen(false)}
         title={`PDF View — ${reportMeta.title}`}
+        boxClassName="modal-box-wide"
       >
         <div className="stack">
           <div className="row" style={{ justifyContent: 'space-between' }}>
-            <span className="card-sub">Print-ready A4 layout preview ({rows.length} record(s))</span>
+            <span className="card-sub">Print-ready A4 landscape preview ({rows.length} record(s))</span>
             <button type="button" className="btn btn-sm btn-primary" onClick={openPrintPdfWindow}>
               <Printer size={14} /> Print / Save as PDF
             </button>
@@ -406,8 +438,9 @@ export default function ReportsManager() {
             <div className="pdf-preview-header">
               <div className="pdf-preview-inst">{db.masterSettings.institutionName || 'Campus Institution'}</div>
               <div className="pdf-preview-sub">
-                {reportMeta.title} &middot; Academic Year {db.masterSettings.academicYear} &middot; {rows.length} Record(s)
+                <strong>{reportMeta.title}</strong> &middot; Academic Year {db.masterSettings.academicYear} &middot; {rows.length} Record(s)
               </div>
+              <div className="pdf-preview-sub">Filters: {filterSummary}</div>
             </div>
             <div className="table-wrap">
               <table className="pdf-preview-table">
@@ -418,6 +451,8 @@ export default function ReportsManager() {
                     <th>Name</th>
                     <th>{terms.deptLabel}</th>
                     <th>{reportMeta.col4}</th>
+                    <th>{reportMeta.col5}</th>
+                    <th>Contact &amp; Email</th>
                     <th>{reportMeta.col7}</th>
                     <th>Status</th>
                   </tr>
@@ -430,6 +465,11 @@ export default function ReportsManager() {
                       <td><strong>{r.name}</strong></td>
                       <td>{r.dept}</td>
                       <td>{r.termOrDesig}</td>
+                      <td>{r.meta}</td>
+                      <td>
+                        <div>{r.contact}</div>
+                        <div className="report-break">{r.email}</div>
+                      </td>
                       <td>{r.feeOrPay}</td>
                       <td>{r.status}</td>
                     </tr>
