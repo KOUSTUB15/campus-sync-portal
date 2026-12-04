@@ -1,14 +1,16 @@
 import React from 'react';
-import { Users, GraduationCap, Briefcase, BookOpen, ExternalLink, Cloud, Layers, Wrench, FileText } from 'lucide-react';
+import { Users, GraduationCap, Briefcase, BookOpen, ExternalLink, Cloud, Layers, Wallet, FileBarChart2, Wrench } from 'lucide-react';
 import { useCampusStore, PORTAL_CONFIG, getPortalUrl, getTerminology, isReplacementActive, StatCard, PageHeader, BarChart } from '@campus/shared-core';
 
 export default function Dashboard({ onNavigate }) {
   const { db, ghConfig } = useCampusStore();
   const terms = getTerminology(db);
   const hodCount = db.teachers.filter((t) => t.designation === 'HOD').length;
-  const facCount = db.teachers.filter((t) => t.designation === 'Faculty').length;
+  const facCount = db.teachers.length - hodCount;
   const totalCopies = db.libraryBooks.reduce((a, b) => a + (Number(b.totalCopies) || 0), 0);
   const activeReps = (db.classReplacements || []).filter(isReplacementActive).length;
+  const rollAssigned = db.students.filter((s) => Boolean(s.rollNumber)).length;
+  const totalFeesCollected = (db.financeRecords || []).filter((f) => f.type === 'Fee Receipt').reduce((a, f) => a + (Number(f.amount) || 0), 0);
 
   return (
     <div className="stack">
@@ -18,8 +20,8 @@ export default function Dashboard({ onNavigate }) {
         actions={
           <>
             <button className="btn" onClick={() => onNavigate('customization')}><Wrench size={15} /> Customization</button>
-            <button className="btn" onClick={() => onNavigate('reports')}><FileText size={15} /> Reports &amp; PDF</button>
-            <button className="btn" onClick={() => onNavigate('roles')}><Briefcase size={15} /> Office Roles</button>
+            <button className="btn" onClick={() => onNavigate('accountant')}><Wallet size={15} /> Accountant</button>
+            <button className="btn" onClick={() => onNavigate('reports')}><FileBarChart2 size={15} /> Reports</button>
             <button className="btn btn-primary" onClick={() => onNavigate('sync')}>
               <Cloud size={15} /> {ghConfig.gistId ? 'GitHub Cloud Active' : 'Connect GitHub Sync'}
             </button>
@@ -29,9 +31,9 @@ export default function Dashboard({ onNavigate }) {
 
       <div className="grid-4">
         <StatCard label="Teachers (HOD + Faculty)" value={db.teachers.length} hint={`${hodCount} HOD • ${facCount} Faculty`} icon={Users} />
-        <StatCard label="Students Enrolled" value={db.students.length} hint={`${db.students.filter((s) => s.eligibilityStatus === 'Year Back').length} Year Back`} icon={GraduationCap} />
-        <StatCard label="Office Workers & Roles" value={db.officeWorkers.length} hint={`${(db.officeRoles || []).length} custom office roles`} icon={Briefcase} />
-        <StatCard label="Library & Replacements" value={db.libraryBooks.length} hint={`${totalCopies} copies • ${activeReps} active replacement(s)`} icon={BookOpen} />
+        <StatCard label="Students Enrolled" value={db.students.length} hint={`${rollAssigned} roll no. assigned • ${db.students.filter((s) => s.eligibilityStatus === 'Year Back').length} Year Back`} icon={GraduationCap} />
+        <StatCard label="Accountant Collections" value={`₹${totalFeesCollected.toLocaleString()}`} hint={`${(db.payrollRecords || []).length} salary slip(s) • ${(db.financeRecords || []).length} entries`} icon={Wallet} tone="success" />
+        <StatCard label="Office, Library & Ops" value={db.officeWorkers.length} hint={`${totalCopies} book copies • ${activeReps} active replacement(s)`} icon={BookOpen} />
       </div>
 
       <div className="grid-2">
@@ -52,9 +54,14 @@ export default function Dashboard({ onNavigate }) {
                 </a>
               </div>
             ))}
-            <button className="btn" onClick={() => onNavigate('allops')}>
-              <Layers size={15} /> Open Master All-Portal Control Center
-            </button>
+            <div className="row">
+              <button className="btn" style={{ flex: 1 }} onClick={() => onNavigate('allops')}>
+                <Layers size={15} /> All-Portal Operations
+              </button>
+              <button className="btn" style={{ flex: 1 }} onClick={() => onNavigate('roles')}>
+                <Briefcase size={15} /> Roles Manager
+              </button>
+            </div>
           </div>
         </div>
 
@@ -70,7 +77,7 @@ export default function Dashboard({ onNavigate }) {
               { label: 'Office Workers', value: db.officeWorkers.length },
               { label: `${terms.subjectLabel}s Allotted`, value: db.subjects.length },
               { label: 'Library Books (Titles)', value: db.libraryBooks.length },
-              { label: `${terms.deptLabel}s`, value: db.departments.length },
+              { label: 'Basic Courses / Depts', value: db.departments.length },
             ]}
           />
         </div>

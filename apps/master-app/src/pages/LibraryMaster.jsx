@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Plus, Edit3, Trash2, BookOpen, Search } from 'lucide-react';
-import { useCampusStore, PageHeader, EmptyState } from '@campus/shared-core';
+import { useCampusStore, PageHeader, EmptyState, MasterSelect } from '@campus/shared-core';
 
 export default function LibraryMaster() {
   const { db, updateDb } = useCampusStore();
@@ -35,7 +35,7 @@ export default function LibraryMaster() {
     <div className="stack">
       <PageHeader
         title="Master Library Catalog (Available Books)"
-        subtitle="Add, edit, or delete available books in the institution library. Syncs live with College & Librarian portals."
+        subtitle="Add, edit, or delete available books in the institution library. Category dropdown includes Customize &amp; Remove."
         actions={
           <div className="row">
             <Search size={15} color="var(--text-muted)" />
@@ -50,12 +50,13 @@ export default function LibraryMaster() {
           <div className="field"><label>Book Title</label><input className="input" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required /></div>
           <div className="field"><label>Author</label><input className="input" value={form.author} onChange={(e) => setForm({ ...form, author: e.target.value })} required /></div>
           <div className="field"><label>ISBN / Book Code</label><input className="input" value={form.isbn} onChange={(e) => setForm({ ...form, isbn: e.target.value })} /></div>
-          <div className="field">
-            <label>Category</label>
-            <select className="select" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
-              <option>Textbook</option><option>Reference</option><option>E-Journal</option><option>Competitive Exam</option>
-            </select>
-          </div>
+          <MasterSelect
+            optionKey="libraryCategories"
+            label="Category"
+            value={form.category}
+            onChange={(val) => setForm({ ...form, category: val })}
+            allowEmpty={false}
+          />
           <div className="field"><label>Total Copies</label><input type="number" min="1" className="input" value={form.totalCopies} onChange={(e) => setForm({ ...form, totalCopies: e.target.value })} required /></div>
           <div className="field"><label>Available Copies</label><input type="number" min="0" className="input" value={form.availableCopies} onChange={(e) => setForm({ ...form, availableCopies: e.target.value })} required /></div>
           <div className="field"><label>Shelf / Rack No.</label><input className="input" placeholder="e.g. Rack A-4" value={form.shelf} onChange={(e) => setForm({ ...form, shelf: e.target.value })} /></div>
@@ -72,7 +73,7 @@ export default function LibraryMaster() {
         ) : (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Title & Author</th><th>ISBN</th><th>Category</th><th>Shelf</th><th>Available / Total</th><th>Actions</th></tr></thead>
+              <thead><tr><th>Title &amp; Author</th><th>ISBN</th><th>Category</th><th>Shelf</th><th>Available / Total</th><th>Actions</th></tr></thead>
               <tbody>
                 {db.libraryBooks.filter((b) => `${b.title} ${b.author} ${b.isbn}`.toLowerCase().includes(q)).map((b) => (
                   <tr key={b.id}>
@@ -83,7 +84,7 @@ export default function LibraryMaster() {
                     <td><span className={`badge ${b.availableCopies > 0 ? 'badge-success' : 'badge-danger'}`}>{b.availableCopies} / {b.totalCopies}</span></td>
                     <td className="row">
                       <button className="btn btn-sm" onClick={() => { setEditId(b.id); setForm(b); }}><Edit3 size={13} /></button>
-                      <button className="btn btn-sm btn-danger" onClick={() => delBook(b.id)}><Trash2 size={13} /></button>
+                      <button className="btn btn-sm btn-danger" onClick={() => delBook(b.id)}><Trash2 size={13} /> Remove</button>
                     </td>
                   </tr>
                 ))}

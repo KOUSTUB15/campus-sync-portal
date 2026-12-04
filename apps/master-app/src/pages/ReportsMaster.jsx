@@ -1,17 +1,19 @@
 import React, { useState, useMemo } from 'react';
 import {
   FileBarChart2,
+  FileText,
   Filter,
   Download,
   Printer,
   RotateCcw,
   Save,
-  Trash2,
   Users,
   GraduationCap,
   Briefcase,
   Wallet,
   ListOrdered,
+  ExternalLink,
+  Wrench,
 } from 'lucide-react';
 import {
   useCampusStore,
@@ -21,10 +23,10 @@ import {
   PageHeader,
   EmptyState,
   BarChart,
+  Modal,
   MasterSelect,
   exportToCSV,
   escapeHtml,
-  printDocumentHtml,
 } from '@campus/shared-core';
 
 const DEFAULT_STU_FILTERS = {
@@ -87,7 +89,7 @@ const DEFAULT_EMP_FILTERS = {
   sortBy: 'nameAsc',
 };
 
-export default function ReportsMaster() {
+export default function ReportsMaster({ onNavigate }) {
   const { db, updateDb, showToast } = useCampusStore();
   const terms = getTerminology(db);
 
@@ -96,6 +98,10 @@ export default function ReportsMaster() {
   const [stuF, setStuF] = useState(DEFAULT_STU_FILTERS);
   const [empF, setEmpF] = useState(DEFAULT_EMP_FILTERS);
   const [presetName, setPresetName] = useState('');
+
+  // PDF View Modal state
+  const [pdfViewOpen, setPdfViewOpen] = useState(false);
+  const [pdfOrientation, setPdfOrientation] = useState('landscape');
 
   // Customizable report column sections
   const [colGroups, setColGroups] = useState({
@@ -384,9 +390,10 @@ export default function ReportsMaster() {
     exportToCSV('master-finance-report.csv', db.financeRecords || []);
   };
 
-  // Print Official Report
-  const printCurrentReport = () => {
+  // Build printable / PDF-ready HTML respecting active filters & checked colGroups
+  const buildReportDocumentHtml = (orientation = 'landscape') => {
     const inst = db.masterSettings.institutionName || 'Campus Institution';
+    const instCode = db.masterSettings.institutionCode ? ` (${db.masterSettings.institutionCode})` : '';
     const titleMap = {
       students: 'Student Directory & Admission Report',
       rollnumbers: 'Alphabetical Roll Number Allotment Report',
@@ -395,28 +402,206 @@ export default function ReportsMaster() {
       employees: 'All Employees Master Report (Teachers & Office Workers)',
       finance: 'Accountant & Payroll Consolidated Report',
     };
-    let rowsHtml = '';
+    const reportTitle = titleMap[scope] || 'Master Report';
+    let tableHtml = '';
+
     if (isStudentScope) {
-      rowsHtml = `<table><thead><tr><th>Roll No</th><th>${escapeHtml(terms.idLabel)}</th><th>Student Name</th><th>Basic Course</th><th>Year/Std/Sem</th><th>Year Sel.</th><th>Quota</th><th>Fee Paid/Total</th><th>Status</th></tr></thead><tbody>` +
-        filteredStudents.map((s) => `<tr><td>${escapeHtml(s.rollNumber || '—')}</td><td>${escapeHtml(s.usn)}</td><td>${escapeHtml((s.title ? s.title + ' ' : '') + s.name)}</td><td>${escapeHtml(s.dept)}</td><td>${escapeHtml(s.semester)}</td><td>${escapeHtml(s.admissionYearSelection || '—')}</td><td>${escapeHtml(s.admissionQuota || '—')}</td><td>₹${Number(s.feePaid || 0).toLocaleString()} / ₹${Number(s.feeTotal || 0).toLocaleString()}</td><td>${s.isActive === false ? 'Deactivated' : 'Active'}</td></tr>`).join('') +
-        `</tbody></table>`;
+      const headers = [
+        colGroups.identity && `<th>Roll No / ${escapeHtml(terms.idLabel)}</th>`,
+        colGroups.personal && '<th>Student Name &amp; Bio</th>',
+        colGroups.admissionOrService && '<th>Basic Course / Term / Quota</th>',
+        colGroups.contactAddress && '<th>Contact, Parent &amp; Address</th>',
+        colGroups.financeOrPay && '<th>Fees &amp; Scholarship</th>',
+        colGroups.bankOrInsurance && '<th>Insurance &amp; Skills</th>',
+        colGroups.credentials && '<th>Email &amp; Status</th>',
+      ].filter(Boolean);
+
+      const safeCols = headers.length ? headers : ['<th>Roll No</th>', '<th>Student Name</th>', '<th>Basic Course</th>'];
+      const trs = filteredStudents.map((s) => {
+        const bal = Math.max(0, (Number(s.feeTotal) || 0) - (Number(s.feePaid) || 0));
+        const cells = headers.length
+          ? [
+              colGroups.identity && `<td><strong>${escapeHtml(s.rollNumber || 'Pending')}</strong><div class="meta">${escapeHtml(s.idNumber || s.usn)}${s.memberCode ? ` • ${escapeHtml(s.memberCode)}` : ''}</div></td>`,
+              colGroups.personal && `<td><strong>${escapeHtml((s.title ? `${s.title} ` : '') + s.name)}</strong><div class="meta">${escapeHtml([s.gender, s.dob, s.bloodGroup, s.motherTongue].filter(Boolean).join(' • ') || '—')}</div><div class="meta">PEN: ${escapeHtml(s.penNumber || '—')} • Aadhaar: ${escapeHtml(s.aadharNo || '—')}</div></td>`,
+              colGroups.admissionOrService && `<td><strong>${escapeHtml(s.dept || '—')}</strong> • ${escapeHtml(s.semester || '—')} • ${escapeHtml(s.admissionYearSelection || `Year ${s.academicYearLevel || 1}`)}<div class="meta">${escapeHtml(s.admissionQuota || '—')} • ${escapeHtml(s.admissionType || '—')} • ${escapeHtml(s.eligibilityStatus || 'Eligible')}</div></td>`,
+              colGroups.contactAddress && `<td>${escapeHtml(s.phone || '—')}${s.altPhone ? ` / ${escapeHtml(s.altPhone)}` : ''}<div class="meta">Parent: ${escapeHtml(s.parentName || '—')} (${escapeHtml(s.parentPhone || '—')})</div><div class="meta">${escapeHtml([s.city, s.state, s.pincode].filter(Boolean).join(', ') || '—')}</div></td>`,
+              colGroups.financeOrPay && `<td>Paid ₹${Number(s.feePaid || 0).toLocaleString()} / ₹${Number(s.feeTotal || 0).toLocaleString()}<div class="meta">Balance: ₹${bal.toLocaleString()} • ${escapeHtml(s.scholarship || 'None')}</div></td>`,
+              colGroups.bankOrInsurance && `<td>${escapeHtml(s.insurancePolicyNo || '—')} (${escapeHtml(s.insuranceProvider || '—')})<div class="meta">Skills: ${escapeHtml(s.skills || '—')}</div></td>`,
+              colGroups.credentials && `<td>${escapeHtml(s.email || '—')}<div class="meta">${s.isActive === false ? 'Deactivated' : 'Active'}</div></td>`,
+            ].filter(Boolean)
+          : [
+              `<td>${escapeHtml(s.rollNumber || 'Pending')}</td>`,
+              `<td>${escapeHtml(s.name)}</td>`,
+              `<td>${escapeHtml(s.dept || '—')}</td>`,
+            ];
+        return `<tr>${cells.join('')}</tr>`;
+      }).join('');
+
+      tableHtml = `<table><thead><tr>${safeCols.join('')}</tr></thead><tbody>${trs || `<tr><td colspan="${safeCols.length}" style="text-align:center;color:#70706b;">No matching student records.</td></tr>`}</tbody></table>`;
     } else if (isEmployeeScope) {
-      rowsHtml = `<table><thead><tr><th>Type</th><th>ID</th><th>Name</th><th>Category</th><th>Dept</th><th>Designation</th><th>Qualification</th><th>Basic / Actual Pay</th><th>Status</th></tr></thead><tbody>` +
-        filteredEmployees.map((e) => `<tr><td>${escapeHtml(e._empType)}</td><td>${escapeHtml(e.idNumber || e.id)}</td><td>${escapeHtml(buildTitledName(e))}</td><td>${escapeHtml(e.staffCategory || '—')}</td><td>${escapeHtml(e.dept || '—')}</td><td>${escapeHtml(e.designation || e.role || '—')}</td><td>${escapeHtml(e.qualification || '—')}</td><td>₹${Number(e.basicPay || 0).toLocaleString()} / ₹${Number(e.actualPay || 0).toLocaleString()}</td><td>${e.isActive === false ? 'Deactivated' : 'Active'}</td></tr>`).join('') +
-        `</tbody></table>`;
+      const headers = [
+        colGroups.identity && '<th>ID &amp; Type</th>',
+        colGroups.personal && '<th>Personal &amp; Qualification</th>',
+        colGroups.admissionOrService && '<th>Service &amp; Roles</th>',
+        colGroups.contactAddress && '<th>Contact &amp; Address</th>',
+        colGroups.financeOrPay && '<th>Pay Scale</th>',
+        colGroups.bankOrInsurance && '<th>Bank, PF, PAN &amp; ESIC</th>',
+        colGroups.credentials && '<th>Email &amp; Status</th>',
+      ].filter(Boolean);
+
+      const safeCols = headers.length ? headers : ['<th>ID</th>', '<th>Name</th>', '<th>Designation</th>'];
+      const trs = filteredEmployees.map((e) => {
+        const cells = headers.length
+          ? [
+              colGroups.identity && `<td><strong>${escapeHtml(e.idNumber || e.id)}</strong><div class="meta">${escapeHtml(e._empType)}${e.memberCode ? ` • ${escapeHtml(e.memberCode)}` : ''}</div></td>`,
+              colGroups.personal && `<td><strong>${escapeHtml(buildTitledName(e))}</strong><div class="meta">${escapeHtml([e.gender, e.bloodGroup, e.dob ? `DOB: ${e.dob}` : ''].filter(Boolean).join(' • ') || '—')}</div><div class="meta">${escapeHtml([e.qualification, e.experience ? `Exp: ${e.experience}` : '', e.specification].filter(Boolean).join(' • ') || '—')}</div></td>`,
+              colGroups.admissionOrService && `<td><strong>${escapeHtml(e.designation || e.role || '—')}</strong> (${escapeHtml(e.userType || '—')})<div class="meta">${escapeHtml(e.staffCategory || '—')} • ${escapeHtml(e.appointmentType || '—')}</div><div class="meta">${escapeHtml(e.dept || '—')} • Roles: ${escapeHtml((e.roles || []).join(', ') || '—')}</div></td>`,
+              colGroups.contactAddress && `<td>${escapeHtml(e.phone || '—')} • ${escapeHtml(e.personalEmail || '—')}<div class="meta">RFID: ${escapeHtml(e.rfidBiometricNo || '—')} • Aadhaar: ${escapeHtml(e.aadharNo || '—')}</div><div class="meta">${escapeHtml(e.address || '—')}</div></td>`,
+              colGroups.financeOrPay && `<td>Basic: ${e.basicPay !== '' && e.basicPay !== undefined ? `₹${Number(e.basicPay).toLocaleString()}` : '—'}<div class="meta"><strong>Actual: ${e.actualPay !== '' && e.actualPay !== undefined ? `₹${Number(e.actualPay).toLocaleString()}` : '—'}</strong></div></td>`,
+              colGroups.bankOrInsurance && `<td>${escapeHtml(e.bankName || '—')} (${escapeHtml(e.ifscNo || '—')})<div class="meta">A/C: ${escapeHtml(e.accountNo || '—')} • PAN: ${escapeHtml(e.panNo || '—')}</div><div class="meta">PF: ${escapeHtml(e.pfNo || '—')} • ESIC: ${escapeHtml(e.esicNo || '—')}</div></td>`,
+              colGroups.credentials && `<td>${escapeHtml(e.email || '—')}<div class="meta">${e.isActive === false ? 'Deactivated' : 'Active'}</div></td>`,
+            ].filter(Boolean)
+          : [
+              `<td>${escapeHtml(e.idNumber || e.id)}</td>`,
+              `<td>${escapeHtml(buildTitledName(e))}</td>`,
+              `<td>${escapeHtml(e.designation || e.role || '—')}</td>`,
+            ];
+        return `<tr>${cells.join('')}</tr>`;
+      }).join('');
+
+      tableHtml = `<table><thead><tr>${safeCols.join('')}</tr></thead><tbody>${trs || `<tr><td colspan="${safeCols.length}" style="text-align:center;color:#70706b;">No matching employee records.</td></tr>`}</tbody></table>`;
     } else {
-      rowsHtml = `<table><thead><tr><th>Receipt</th><th>Date</th><th>Type</th><th>Name</th><th>Mode</th><th>Amount</th></tr></thead><tbody>` +
-        (db.financeRecords || []).map((f) => `<tr><td>${escapeHtml(f.receiptNo)}</td><td>${escapeHtml(f.date)}</td><td>${escapeHtml(f.type)}</td><td>${escapeHtml(f.refName)}</td><td>${escapeHtml(f.mode)}</td><td>₹${Number(f.amount || 0).toLocaleString()}</td></tr>`).join('') +
-        `</tbody></table>`;
+      const trs = (db.financeRecords || []).map((f) =>
+        `<tr><td><strong>${escapeHtml(f.receiptNo)}</strong></td><td>${escapeHtml(f.date)}</td><td>${escapeHtml(f.type)}<div class="meta">${escapeHtml(f.category || '—')}</div></td><td><strong>${escapeHtml(f.refName)}</strong><div class="meta">${escapeHtml(f.usnOrId || '—')}</div></td><td>${escapeHtml(f.mode)}</td><td><strong>₹${Number(f.amount || 0).toLocaleString()}</strong></td></tr>`
+      ).join('');
+      tableHtml = `<table><thead><tr><th>Receipt</th><th>Date</th><th>Type &amp; Category</th><th>Name / ID</th><th>Mode</th><th>Amount</th></tr></thead><tbody>${trs || '<tr><td colspan="6" style="text-align:center;color:#70706b;">No financial records.</td></tr>'}</tbody></table>`;
     }
 
-    const html = `
-      <div class="doc-box" style="max-width:100%;">
-        <h1>${escapeHtml(inst)}</h1>
-        <div class="sub">${escapeHtml(titleMap[scope])} &middot; Generated on ${escapeHtml(new Date().toLocaleString())} &middot; Active Filters: ${activeFilterCount}</div>
-        ${rowsHtml}
-      </div>`;
-    printDocumentHtml(titleMap[scope], html);
+    const rowCount = isStudentScope ? filteredStudents.length : isEmployeeScope ? filteredEmployees.length : (db.financeRecords || []).length;
+
+    return {
+      reportTitle,
+      fullHtml: `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(reportTitle)} — ${escapeHtml(inst)}</title>
+  <style>
+    @page { size: A4 ${orientation}; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+      color: #1a1a19;
+      background: #ffffff;
+      margin: 0;
+      padding: 20px;
+      font-size: 11.5px;
+      line-height: 1.45;
+    }
+    .doc-header {
+      border-bottom: 2px solid #0f4c81;
+      padding-bottom: 10px;
+      margin-bottom: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 14px;
+    }
+    .doc-header h1 {
+      margin: 0;
+      font-size: 18px;
+      color: #0f4c81;
+    }
+    .doc-subtitle {
+      font-size: 13px;
+      font-weight: 600;
+      color: #1a1a19;
+      margin-top: 3px;
+    }
+    .doc-meta {
+      text-align: right;
+      font-size: 11px;
+      color: #4c4c48;
+      white-space: nowrap;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: auto;
+    }
+    th, td {
+      border: 1px solid #c5c5be;
+      padding: 6px 8px;
+      text-align: left;
+      vertical-align: top;
+      word-break: break-word;
+    }
+    th {
+      background: #ecece8;
+      color: #1a1a19;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    tbody tr:nth-child(even) td {
+      background: #fafaf8;
+    }
+    .meta {
+      color: #4c4c48;
+      font-size: 10.5px;
+      margin-top: 2px;
+    }
+    .doc-footer {
+      margin-top: 14px;
+      padding-top: 8px;
+      border-top: 1px solid #dcdcd6;
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      color: #70706b;
+    }
+  </style>
+</head>
+<body>
+  <div class="doc-header">
+    <div>
+      <h1>${escapeHtml(inst + instCode)}</h1>
+      <div class="doc-subtitle">${escapeHtml(reportTitle)}</div>
+    </div>
+    <div class="doc-meta">
+      <div><strong>Academic Year:</strong> ${escapeHtml(db.masterSettings.academicYear || '—')} &middot; <strong>${escapeHtml(terms.termLabel)}:</strong> ${escapeHtml(db.masterSettings.activeSemester || '—')}</div>
+      <div><strong>Generated:</strong> ${escapeHtml(new Date().toLocaleString())} &middot; <strong>Records:</strong> ${rowCount} &middot; <strong>Active Filters:</strong> ${activeFilterCount}</div>
+    </div>
+  </div>
+  ${tableHtml}
+  <div class="doc-footer">
+    <span>Generated via Master Portal Reports Engine</span>
+    <span>Layout: A4 ${orientation === 'landscape' ? 'Landscape' : 'Portrait'}</span>
+  </div>
+</body>
+</html>`,
+    };
+  };
+
+  const openPdfInNewTab = () => {
+    const { fullHtml } = buildReportDocumentHtml(pdfOrientation);
+    const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank', 'noopener,noreferrer');
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  };
+
+  const saveOrPrintPdf = () => {
+    const { fullHtml } = buildReportDocumentHtml(pdfOrientation);
+    const win = window.open('', '_blank', 'width=1060,height=860');
+    if (!win) {
+      showToast('Pop-up blocked — please allow pop-ups to print/save PDF.', 'error');
+      return;
+    }
+    win.document.write(fullHtml);
+    win.document.close();
+    win.focus();
+    setTimeout(() => win.print(), 250);
   };
 
   // Breakdown charts for filtered rows
@@ -444,11 +629,22 @@ export default function ReportsMaster() {
     }));
   }, [isStudentScope, isEmployeeScope, filteredStudents, filteredEmployees, db.financeRecords, scope]);
 
+  const pdfDoc = useMemo(() => (pdfViewOpen ? buildReportDocumentHtml(pdfOrientation) : null), [
+    pdfViewOpen,
+    pdfOrientation,
+    scope,
+    filteredStudents,
+    filteredEmployees,
+    db.financeRecords,
+    colGroups,
+    activeFilterCount,
+  ]);
+
   return (
     <div className="stack">
       <PageHeader
         title="Master Reports &amp; Complete Filter Engine"
-        subtitle="Generate filtered reports for Students, Teachers, Office Workers, All Employees, Roll Numbers &amp; Finance using every field entered during registration."
+        subtitle="Generate filtered reports for Students, Teachers, Office Workers, All Employees, Roll Numbers &amp; Finance with instant PDF View, Print, and CSV export."
         actions={
           <div className="row">
             <button
@@ -463,8 +659,15 @@ export default function ReportsMaster() {
                 <RotateCcw size={13} /> Clear Filters
               </button>
             )}
-            <button type="button" className="btn btn-sm" onClick={printCurrentReport}><Printer size={14} /> Print Report</button>
-            <button type="button" className="btn btn-sm btn-primary" onClick={exportCurrentReportCSV}><Download size={14} /> Export CSV</button>
+            <button type="button" className="btn btn-sm btn-primary" onClick={() => setPdfViewOpen(true)}>
+              <FileText size={14} /> PDF View
+            </button>
+            <button type="button" className="btn btn-sm" onClick={saveOrPrintPdf}>
+              <Printer size={14} /> Print Report
+            </button>
+            <button type="button" className="btn btn-sm" onClick={exportCurrentReportCSV}>
+              <Download size={14} /> Export CSV
+            </button>
           </div>
         }
       />
@@ -479,36 +682,55 @@ export default function ReportsMaster() {
 
       {/* Report Category Tabs */}
       <div className="tabs">
-        <button className={`tab-btn ${scope === 'students' ? 'active' : ''}`} onClick={() => setScope('students')}>Student Report ({db.students.length})</button>
-        <button className={`tab-btn ${scope === 'teachers' ? 'active' : ''}`} onClick={() => setScope('teachers')}>Teacher Report ({db.teachers.length})</button>
-        <button className={`tab-btn ${scope === 'office' ? 'active' : ''}`} onClick={() => setScope('office')}>Office Worker Report ({db.officeWorkers.length})</button>
-        <button className={`tab-btn ${scope === 'employees' ? 'active' : ''}`} onClick={() => setScope('employees')}>All Employees Report ({db.teachers.length + db.officeWorkers.length})</button>
-        <button className={`tab-btn ${scope === 'rollnumbers' ? 'active' : ''}`} onClick={() => setScope('rollnumbers')}>Roll Numbers Report</button>
-        <button className={`tab-btn ${scope === 'finance' ? 'active' : ''}`} onClick={() => setScope('finance')}>Finance &amp; Payroll Summary</button>
+        <button type="button" className={`tab-btn ${scope === 'students' ? 'active' : ''}`} onClick={() => setScope('students')}>Student Report ({db.students.length})</button>
+        <button type="button" className={`tab-btn ${scope === 'teachers' ? 'active' : ''}`} onClick={() => setScope('teachers')}>Teacher Report ({db.teachers.length})</button>
+        <button type="button" className={`tab-btn ${scope === 'office' ? 'active' : ''}`} onClick={() => setScope('office')}>Office Worker Report ({db.officeWorkers.length})</button>
+        <button type="button" className={`tab-btn ${scope === 'employees' ? 'active' : ''}`} onClick={() => setScope('employees')}>All Employees Report ({db.teachers.length + db.officeWorkers.length})</button>
+        <button type="button" className={`tab-btn ${scope === 'rollnumbers' ? 'active' : ''}`} onClick={() => setScope('rollnumbers')}>Roll Numbers Report</button>
+        <button type="button" className={`tab-btn ${scope === 'finance' ? 'active' : ''}`} onClick={() => setScope('finance')}>Finance &amp; Payroll Summary</button>
       </div>
 
       {/* COMPREHENSIVE FILTER PANEL */}
       {filterOpen && (isStudentScope || isEmployeeScope) && (
         <div className="filter-panel stack">
-          <div className="row" style={{ justifyContent: 'space-between' }}>
+          <div className="report-filter-header">
             <div className="row">
               <Filter size={16} color="var(--accent)" />
-              <strong>{isStudentScope ? 'Student Report Filters (All Admission &amp; Personal Fields)' : 'Employee / Teacher / Office Worker Filters (All 4-Section Fields)'}</strong>
+              <strong>{isStudentScope ? 'Student Report Filters (All Admission & Personal Fields)' : 'Employee / Teacher / Office Worker Filters (All 4-Section Fields)'}</strong>
             </div>
-            <div className="row">
-              <input className="input" style={{ width: 180, padding: '5px 8px', fontSize: 12 }} placeholder="Save filter preset name..." value={presetName} onChange={(e) => setPresetName(e.target.value)} />
-              <button type="button" className="btn btn-sm btn-primary" onClick={saveFilterPreset}><Save size={12} /> Save Preset</button>
-              <button type="button" className="btn btn-sm" onClick={resetFilters}><RotateCcw size={12} /> Reset</button>
+            <div className="report-preset-controls">
+              <input
+                className="input"
+                style={{ width: 190, padding: '5px 8px', fontSize: 12 }}
+                placeholder="Save filter preset name..."
+                value={presetName}
+                onChange={(e) => setPresetName(e.target.value)}
+              />
+              <button type="button" className="btn btn-sm btn-primary" onClick={saveFilterPreset}>
+                <Save size={12} /> Save Preset
+              </button>
+              <button type="button" className="btn btn-sm" onClick={resetFilters}>
+                <RotateCcw size={12} /> Reset
+              </button>
+              {onNavigate && (
+                <button type="button" className="btn btn-sm btn-ghost" onClick={() => onNavigate('customization')}>
+                  <Wrench size={12} /> Customize Dropdowns
+                </button>
+              )}
             </div>
           </div>
 
-          {/* Saved Filter Presets (with Remove buttons) */}
+          {/* Saved Filter Presets */}
           {(db.savedReportFilters || []).length > 0 && (
             <div className="row" style={{ gap: 6 }}>
               <span className="card-sub" style={{ fontWeight: 600 }}>Saved Presets:</span>
               {(db.savedReportFilters || []).map((pr) => (
                 <span key={pr.id} className="badge">
-                  <button type="button" style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', fontWeight: 600 }} onClick={() => applyFilterPreset(pr)}>
+                  <button
+                    type="button"
+                    style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', fontWeight: 600 }}
+                    onClick={() => applyFilterPreset(pr)}
+                  >
                     {pr.name} ({pr.scope})
                   </button>
                   <button
@@ -525,79 +747,103 @@ export default function ReportsMaster() {
           )}
 
           {isStudentScope ? (
-            <div className="grid-4">
-              <div className="field" style={{ gridColumn: 'span 2' }}>
+            <div className="report-filter-grid">
+              <div className="field span-2">
                 <label>Keyword Search (Name, Roll No, {terms.idLabel}, PEN, Aadhaar, PAN, Mobile, Parent, Skills)</label>
                 <input className="input" placeholder="Type any keyword..." value={stuF.search} onChange={(e) => setStuF({ ...stuF, search: e.target.value })} />
               </div>
-              <MasterSelect optionKey="departments" label="Basic Course" value={stuF.dept} onChange={(val) => setStuF({ ...stuF, dept: val })} emptyLabel="All Basic Courses" />
-              <MasterSelect optionKey="semesters" label="Year / Standard / Sem" value={stuF.semester} onChange={(val) => setStuF({ ...stuF, semester: val })} emptyLabel="All Terms" />
-              <MasterSelect optionKey="admissionYears" label="Year Selection" value={stuF.yearSelection} onChange={(val) => setStuF({ ...stuF, yearSelection: val })} emptyLabel="All Years" />
-              <MasterSelect optionKey="academicYears" label="Academic Year" value={stuF.academicYear} onChange={(val) => setStuF({ ...stuF, academicYear: val })} emptyLabel="All Academic Years" />
-              <MasterSelect optionKey="admissionQuotas" label="Admission Quota" value={stuF.admissionQuota} onChange={(val) => setStuF({ ...stuF, admissionQuota: val })} emptyLabel="All Quotas" />
-              <MasterSelect optionKey="admissionTypes" label="Admission Type" value={stuF.admissionType} onChange={(val) => setStuF({ ...stuF, admissionType: val })} emptyLabel="All Admission Types" />
 
-              <MasterSelect optionKey="studentTitles" label="Title" value={stuF.title} onChange={(val) => setStuF({ ...stuF, title: val })} emptyLabel="All Titles" />
-              <MasterSelect optionKey="studentGenders" label="Gender" value={stuF.gender} onChange={(val) => setStuF({ ...stuF, gender: val })} emptyLabel="All Genders" />
-              <MasterSelect optionKey="bloodGroups" label="Blood Group" value={stuF.bloodGroup} onChange={(val) => setStuF({ ...stuF, bloodGroup: val })} emptyLabel="All Blood Groups" />
-              <MasterSelect optionKey="motherTongues" label="Mother Tongue" value={stuF.motherTongue} onChange={(val) => setStuF({ ...stuF, motherTongue: val })} emptyLabel="All Languages" />
+              <MasterSelect hideActions optionKey="departments" label="Basic Course" value={stuF.dept} onChange={(val) => setStuF({ ...stuF, dept: val })} emptyLabel="All Basic Courses" />
+              <MasterSelect hideActions optionKey="semesters" label="Year / Standard / Sem" value={stuF.semester} onChange={(val) => setStuF({ ...stuF, semester: val })} emptyLabel="All Terms" />
+              <MasterSelect hideActions optionKey="admissionYears" label="Year Selection" value={stuF.yearSelection} onChange={(val) => setStuF({ ...stuF, yearSelection: val })} emptyLabel="All Years" />
+              <MasterSelect hideActions optionKey="academicYears" label="Academic Year" value={stuF.academicYear} onChange={(val) => setStuF({ ...stuF, academicYear: val })} emptyLabel="All Academic Years" />
+              <MasterSelect hideActions optionKey="admissionQuotas" label="Admission Quota" value={stuF.admissionQuota} onChange={(val) => setStuF({ ...stuF, admissionQuota: val })} emptyLabel="All Quotas" />
+              <MasterSelect hideActions optionKey="admissionTypes" label="Admission Type" value={stuF.admissionType} onChange={(val) => setStuF({ ...stuF, admissionType: val })} emptyLabel="All Admission Types" />
 
-              <MasterSelect optionKey="maritalStatuses" label="Marital Status" value={stuF.maritalStatus} onChange={(val) => setStuF({ ...stuF, maritalStatus: val })} emptyLabel="All" />
-              <MasterSelect optionKey="nationalities" label="Nationality" value={stuF.nationality} onChange={(val) => setStuF({ ...stuF, nationality: val })} emptyLabel="All" />
-              <MasterSelect optionKey="occupations" label="Occupation" value={stuF.occupation} onChange={(val) => setStuF({ ...stuF, occupation: val })} emptyLabel="All" />
-              <MasterSelect optionKey="careerGoals" label="Career Goal" value={stuF.careerGoal} onChange={(val) => setStuF({ ...stuF, careerGoal: val })} emptyLabel="All Career Goals" />
+              <MasterSelect hideActions optionKey="studentTitles" label="Title" value={stuF.title} onChange={(val) => setStuF({ ...stuF, title: val })} emptyLabel="All Titles" />
+              <MasterSelect hideActions optionKey="studentGenders" label="Gender" value={stuF.gender} onChange={(val) => setStuF({ ...stuF, gender: val })} emptyLabel="All Genders" />
+              <MasterSelect hideActions optionKey="bloodGroups" label="Blood Group" value={stuF.bloodGroup} onChange={(val) => setStuF({ ...stuF, bloodGroup: val })} emptyLabel="All Blood Groups" />
+              <MasterSelect hideActions optionKey="motherTongues" label="Mother Tongue" value={stuF.motherTongue} onChange={(val) => setStuF({ ...stuF, motherTongue: val })} emptyLabel="All Languages" />
 
-              <MasterSelect optionKey="scholarOptions" label="Is Scholar" value={stuF.isScholar} onChange={(val) => setStuF({ ...stuF, isScholar: val })} emptyLabel="All" />
+              <MasterSelect hideActions optionKey="maritalStatuses" label="Marital Status" value={stuF.maritalStatus} onChange={(val) => setStuF({ ...stuF, maritalStatus: val })} emptyLabel="All" />
+              <MasterSelect hideActions optionKey="nationalities" label="Nationality" value={stuF.nationality} onChange={(val) => setStuF({ ...stuF, nationality: val })} emptyLabel="All" />
+              <MasterSelect hideActions optionKey="occupations" label="Occupation" value={stuF.occupation} onChange={(val) => setStuF({ ...stuF, occupation: val })} emptyLabel="All" />
+              <MasterSelect hideActions optionKey="careerGoals" label="Career Goal" value={stuF.careerGoal} onChange={(val) => setStuF({ ...stuF, careerGoal: val })} emptyLabel="All Career Goals" />
+
+              <MasterSelect hideActions optionKey="scholarOptions" label="Is Scholar" value={stuF.isScholar} onChange={(val) => setStuF({ ...stuF, isScholar: val })} emptyLabel="All" />
               <div className="field"><label>State of Domicile</label><input className="input" placeholder="e.g. Karnataka" value={stuF.stateOfDomicile} onChange={(e) => setStuF({ ...stuF, stateOfDomicile: e.target.value })} /></div>
               <div className="field"><label>City / Taluk</label><input className="input" placeholder="e.g. Belagavi" value={stuF.city} onChange={(e) => setStuF({ ...stuF, city: e.target.value })} /></div>
               <div className="field">
                 <label>Eligibility Status</label>
                 <select className="select" value={stuF.eligibilityStatus} onChange={(e) => setStuF({ ...stuF, eligibilityStatus: e.target.value })}>
-                  <option value="">All</option><option value="Eligible">Eligible</option><option value="Year Back">Year Back</option>
+                  <option value="">All</option>
+                  <option value="Eligible">Eligible</option>
+                  <option value="Year Back">Year Back</option>
                 </select>
               </div>
 
               <div className="field">
                 <label>Roll Number Status</label>
                 <select className="select" value={stuF.rollStatus} onChange={(e) => setStuF({ ...stuF, rollStatus: e.target.value })}>
-                  <option value="All">All</option><option value="Assigned">Assigned</option><option value="Unassigned">Not Assigned Yet</option>
+                  <option value="All">All</option>
+                  <option value="Assigned">Assigned</option>
+                  <option value="Unassigned">Not Assigned Yet</option>
                 </select>
               </div>
               <div className="field">
                 <label>Fee Payment Status</label>
                 <select className="select" value={stuF.feeStatus} onChange={(e) => setStuF({ ...stuF, feeStatus: e.target.value })}>
-                  <option value="All">All</option><option value="Paid">Fully Paid</option><option value="Pending">Pending Balance</option><option value="Unpaid">Unpaid (₹0)</option>
+                  <option value="All">All</option>
+                  <option value="Paid">Fully Paid</option>
+                  <option value="Pending">Pending Balance</option>
+                  <option value="Unpaid">Unpaid (₹0)</option>
                 </select>
               </div>
               <div className="field">
-                <label>Scholarship / Insurance</label>
-                <div className="row" style={{ flexWrap: 'nowrap', gap: 4 }}>
-                  <select className="select" value={stuF.scholarshipStatus} onChange={(e) => setStuF({ ...stuF, scholarshipStatus: e.target.value })}>
-                    <option value="All">All Sch.</option><option value="Has Scholarship">Has Sch.</option><option value="None">None</option>
-                  </select>
-                  <select className="select" value={stuF.insuranceStatus} onChange={(e) => setStuF({ ...stuF, insuranceStatus: e.target.value })}>
-                    <option value="All">All Ins.</option><option value="Insured">Insured</option><option value="Uninsured">No Ins.</option>
-                  </select>
-                </div>
+                <label>Scholarship Status</label>
+                <select className="select" value={stuF.scholarshipStatus} onChange={(e) => setStuF({ ...stuF, scholarshipStatus: e.target.value })}>
+                  <option value="All">All</option>
+                  <option value="Has Scholarship">Has Scholarship</option>
+                  <option value="None">None</option>
+                </select>
               </div>
               <div className="field">
-                <label>Account / Docs / Photo</label>
-                <div className="row" style={{ flexWrap: 'nowrap', gap: 4 }}>
-                  <select className="select" value={stuF.accountStatus} onChange={(e) => setStuF({ ...stuF, accountStatus: e.target.value })}>
-                    <option value="All">Status</option><option value="Active">Active</option><option value="Deactivated">Off</option>
-                  </select>
-                  <select className="select" value={stuF.docsStatus} onChange={(e) => setStuF({ ...stuF, docsStatus: e.target.value })}>
-                    <option value="All">Docs</option><option value="Uploaded">Has</option><option value="Missing">None</option>
-                  </select>
-                  <select className="select" value={stuF.photoStatus} onChange={(e) => setStuF({ ...stuF, photoStatus: e.target.value })}>
-                    <option value="All">Photo</option><option value="Uploaded">Yes</option><option value="Missing">No</option>
-                  </select>
-                </div>
+                <label>Insurance Status</label>
+                <select className="select" value={stuF.insuranceStatus} onChange={(e) => setStuF({ ...stuF, insuranceStatus: e.target.value })}>
+                  <option value="All">All</option>
+                  <option value="Insured">Insured</option>
+                  <option value="Uninsured">Uninsured</option>
+                </select>
+              </div>
+
+              <div className="field">
+                <label>Account Status</label>
+                <select className="select" value={stuF.accountStatus} onChange={(e) => setStuF({ ...stuF, accountStatus: e.target.value })}>
+                  <option value="All">All Accounts</option>
+                  <option value="Active">Active</option>
+                  <option value="Deactivated">Deactivated</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>Admission Documents</label>
+                <select className="select" value={stuF.docsStatus} onChange={(e) => setStuF({ ...stuF, docsStatus: e.target.value })}>
+                  <option value="All">All</option>
+                  <option value="Uploaded">Uploaded</option>
+                  <option value="Missing">Missing</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>Student Photo</label>
+                <select className="select" value={stuF.photoStatus} onChange={(e) => setStuF({ ...stuF, photoStatus: e.target.value })}>
+                  <option value="All">All</option>
+                  <option value="Uploaded">Uploaded</option>
+                  <option value="Missing">Missing</option>
+                </select>
               </div>
 
               <div className="field"><label>Admission Date From</label><input type="date" className="input" value={stuF.admissionFrom} onChange={(e) => setStuF({ ...stuF, admissionFrom: e.target.value })} /></div>
               <div className="field"><label>Admission Date To</label><input type="date" className="input" value={stuF.admissionTo} onChange={(e) => setStuF({ ...stuF, admissionTo: e.target.value })} /></div>
-              <div className="field" style={{ gridColumn: 'span 2' }}>
+              <div className="field span-2">
                 <label>Sort Report Rows By</label>
                 <select className="select" value={stuF.sortBy} onChange={(e) => setStuF({ ...stuF, sortBy: e.target.value })}>
                   <option value="rollAsc">Roll Number (Ascending) / Alphabetical</option>
@@ -609,27 +855,31 @@ export default function ReportsMaster() {
               </div>
             </div>
           ) : (
-            <div className="grid-4">
-              <div className="field" style={{ gridColumn: 'span 2' }}>
+            <div className="report-filter-grid">
+              <div className="field span-2">
                 <label>Keyword Search (Name, ID, Code, Phone, Email, Aadhaar, PAN, PF, ESIC, RFID, Bank)</label>
                 <input className="input" placeholder="Type any keyword..." value={empF.search} onChange={(e) => setEmpF({ ...empF, search: e.target.value })} />
               </div>
+
               {scope === 'employees' && (
                 <div className="field">
                   <label>Employee Type</label>
                   <select className="select" value={empF.empType} onChange={(e) => setEmpF({ ...empF, empType: e.target.value })}>
-                    <option value="All">All Employees</option><option value="Teacher">Teachers Only</option><option value="Office Worker">Office Workers Only</option>
+                    <option value="All">All Employees</option>
+                    <option value="Teacher">Teachers Only</option>
+                    <option value="Office Worker">Office Workers Only</option>
                   </select>
                 </div>
               )}
-              <MasterSelect optionKey="teacherTitles" label="Title" value={empF.title} onChange={(val) => setEmpF({ ...empF, title: val })} emptyLabel="All Titles" />
-              <MasterSelect optionKey="genders" label="Gender" value={empF.gender} onChange={(val) => setEmpF({ ...empF, gender: val })} emptyLabel="All Genders" />
-              <MasterSelect optionKey="bloodGroups" label="Blood Group" value={empF.bloodGroup} onChange={(val) => setEmpF({ ...empF, bloodGroup: val })} emptyLabel="All Blood Groups" />
-              <MasterSelect optionKey="staffCategories" label="Staff Category" value={empF.staffCategory} onChange={(val) => setEmpF({ ...empF, staffCategory: val })} emptyLabel="All Categories" />
-              <MasterSelect optionKey="appointmentTypes" label="Appointment Type" value={empF.appointmentType} onChange={(val) => setEmpF({ ...empF, appointmentType: val })} emptyLabel="All Types" />
-              <MasterSelect optionKey="departments" label={terms.deptLabel} value={empF.dept} onChange={(val) => setEmpF({ ...empF, dept: val })} emptyLabel={`All ${terms.deptLabel}s`} />
-              <MasterSelect optionKey="designations" label="Designation" value={empF.designation} onChange={(val) => setEmpF({ ...empF, designation: val })} emptyLabel="All Designations" />
-              <MasterSelect optionKey="userTypes" label="User Type" value={empF.userType} onChange={(val) => setEmpF({ ...empF, userType: val })} emptyLabel="All User Types" />
+
+              <MasterSelect hideActions optionKey="teacherTitles" label="Title" value={empF.title} onChange={(val) => setEmpF({ ...empF, title: val })} emptyLabel="All Titles" />
+              <MasterSelect hideActions optionKey="genders" label="Gender" value={empF.gender} onChange={(val) => setEmpF({ ...empF, gender: val })} emptyLabel="All Genders" />
+              <MasterSelect hideActions optionKey="bloodGroups" label="Blood Group" value={empF.bloodGroup} onChange={(val) => setEmpF({ ...empF, bloodGroup: val })} emptyLabel="All Blood Groups" />
+              <MasterSelect hideActions optionKey="staffCategories" label="Staff Category" value={empF.staffCategory} onChange={(val) => setEmpF({ ...empF, staffCategory: val })} emptyLabel="All Categories" />
+              <MasterSelect hideActions optionKey="appointmentTypes" label="Appointment Type" value={empF.appointmentType} onChange={(val) => setEmpF({ ...empF, appointmentType: val })} emptyLabel="All Types" />
+              <MasterSelect hideActions optionKey="departments" label={terms.deptLabel} value={empF.dept} onChange={(val) => setEmpF({ ...empF, dept: val })} emptyLabel={`All ${terms.deptLabel}s`} />
+              <MasterSelect hideActions optionKey="designations" label="Designation" value={empF.designation} onChange={(val) => setEmpF({ ...empF, designation: val })} emptyLabel="All Designations" />
+              <MasterSelect hideActions optionKey="userTypes" label="User Type" value={empF.userType} onChange={(val) => setEmpF({ ...empF, userType: val })} emptyLabel="All User Types" />
 
               <div className="field">
                 <label>Assigned Portal Role</label>
@@ -644,29 +894,40 @@ export default function ReportsMaster() {
 
               <div className="field"><label>Bank Name contains</label><input className="input" placeholder="e.g. SBI / HDFC" value={empF.bankName} onChange={(e) => setEmpF({ ...empF, bankName: e.target.value })} /></div>
               <div className="field">
-                <label>Bank Details / Docs / Account</label>
-                <div className="row" style={{ flexWrap: 'nowrap', gap: 4 }}>
-                  <select className="select" value={empF.bankComplete} onChange={(e) => setEmpF({ ...empF, bankComplete: e.target.value })}>
-                    <option value="All">Bank</option><option value="Complete">Complete</option><option value="Incomplete">Missing</option>
-                  </select>
-                  <select className="select" value={empF.docsStatus} onChange={(e) => setEmpF({ ...empF, docsStatus: e.target.value })}>
-                    <option value="All">Docs</option><option value="Uploaded">Has</option><option value="Missing">None</option>
-                  </select>
-                  <select className="select" value={empF.accountStatus} onChange={(e) => setEmpF({ ...empF, accountStatus: e.target.value })}>
-                    <option value="All">Status</option><option value="Active">Active</option><option value="Deactivated">Off</option>
-                  </select>
-                </div>
+                <label>Bank Details Status</label>
+                <select className="select" value={empF.bankComplete} onChange={(e) => setEmpF({ ...empF, bankComplete: e.target.value })}>
+                  <option value="All">All</option>
+                  <option value="Complete">Complete</option>
+                  <option value="Incomplete">Missing</option>
+                </select>
               </div>
               <div className="field">
+                <label>Employee Documents</label>
+                <select className="select" value={empF.docsStatus} onChange={(e) => setEmpF({ ...empF, docsStatus: e.target.value })}>
+                  <option value="All">All</option>
+                  <option value="Uploaded">Uploaded</option>
+                  <option value="Missing">Missing</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>Account Status</label>
+                <select className="select" value={empF.accountStatus} onChange={(e) => setEmpF({ ...empF, accountStatus: e.target.value })}>
+                  <option value="All">All Accounts</option>
+                  <option value="Active">Active</option>
+                  <option value="Deactivated">Deactivated</option>
+                </select>
+              </div>
+
+              <div className="field">
                 <label>Basic Pay Range (₹)</label>
-                <div className="row" style={{ flexWrap: 'nowrap', gap: 4 }}>
+                <div className="split-2-grid">
                   <input type="number" className="input" placeholder="Min" value={empF.minBasicPay} onChange={(e) => setEmpF({ ...empF, minBasicPay: e.target.value })} />
                   <input type="number" className="input" placeholder="Max" value={empF.maxBasicPay} onChange={(e) => setEmpF({ ...empF, maxBasicPay: e.target.value })} />
                 </div>
               </div>
               <div className="field">
                 <label>Actual Pay Range (₹)</label>
-                <div className="row" style={{ flexWrap: 'nowrap', gap: 4 }}>
+                <div className="split-2-grid">
                   <input type="number" className="input" placeholder="Min" value={empF.minActualPay} onChange={(e) => setEmpF({ ...empF, minActualPay: e.target.value })} />
                   <input type="number" className="input" placeholder="Max" value={empF.maxActualPay} onChange={(e) => setEmpF({ ...empF, maxActualPay: e.target.value })} />
                 </div>
@@ -674,7 +935,7 @@ export default function ReportsMaster() {
 
               <div className="field"><label>Joined Date From</label><input type="date" className="input" value={empF.joinedFrom} onChange={(e) => setEmpF({ ...empF, joinedFrom: e.target.value })} /></div>
               <div className="field"><label>Joined Date To</label><input type="date" className="input" value={empF.joinedTo} onChange={(e) => setEmpF({ ...empF, joinedTo: e.target.value })} /></div>
-              <div className="field" style={{ gridColumn: 'span 2' }}>
+              <div className="field span-2">
                 <label>Sort Report Rows By</label>
                 <select className="select" value={empF.sortBy} onChange={(e) => setEmpF({ ...empF, sortBy: e.target.value })}>
                   <option value="nameAsc">Name (A → Z)</option>
@@ -687,8 +948,8 @@ export default function ReportsMaster() {
           )}
 
           {/* Customizable Report Columns */}
-          <div className="row" style={{ paddingTop: 8, borderTop: '1px solid var(--border)' }}>
-            <span className="card-sub" style={{ fontWeight: 600 }}>Customize Report Columns:</span>
+          <div className="report-col-bar">
+            <span className="card-sub" style={{ fontWeight: 700 }}>Report Columns:</span>
             {Object.entries({
               identity: 'ID / Roll / Code',
               personal: 'Personal & Bio',
@@ -698,8 +959,12 @@ export default function ReportsMaster() {
               bankOrInsurance: isStudentScope ? 'Insurance & Skills' : 'Bank, PF & PAN',
               credentials: 'Login Email & Status',
             }).map(([k, lbl]) => (
-              <label key={k} className="row" style={{ gap: 4, fontSize: 12, cursor: 'pointer' }}>
-                <input type="checkbox" checked={colGroups[k]} onChange={(e) => setColGroups((p) => ({ ...p, [k]: e.target.checked }))} />
+              <label key={k} className="report-col-check">
+                <input
+                  type="checkbox"
+                  checked={colGroups[k]}
+                  onChange={(e) => setColGroups((p) => ({ ...p, [k]: e.target.checked }))}
+                />
                 <span>{lbl}</span>
               </label>
             ))}
@@ -709,21 +974,45 @@ export default function ReportsMaster() {
 
       {/* LIVE VISUAL BREAKDOWN */}
       <div className="card stack">
-        <div className="row"><FileBarChart2 size={17} color="var(--accent)" /><span className="card-title">Live Report Breakdown ({isStudentScope ? `${filteredStudents.length} Students` : isEmployeeScope ? `${filteredEmployees.length} Employees` : `${(db.financeRecords || []).length} Transactions`})</span></div>
+        <div className="card-header" style={{ marginBottom: 4 }}>
+          <div className="row">
+            <FileBarChart2 size={17} color="var(--accent)" />
+            <span className="card-title">
+              Live Report Breakdown ({isStudentScope ? `${filteredStudents.length} Students` : isEmployeeScope ? `${filteredEmployees.length} Employees` : `${(db.financeRecords || []).length} Transactions`})
+            </span>
+          </div>
+          <button type="button" className="btn btn-sm" onClick={() => setPdfViewOpen(true)}>
+            <FileText size={13} /> PDF View
+          </button>
+        </div>
         <BarChart items={breakdownItems} />
       </div>
 
-      {/* REPORT DATA TABLE */}
+      {/* REPORT DATA TABLE: STUDENTS */}
       {isStudentScope && (
         <div className="card stack">
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <div className="row"><ListOrdered size={17} color="var(--accent)" /><span className="card-title">{scope === 'rollnumbers' ? 'Alphabetical Roll Number Report' : 'Filtered Student Master Report'} ({filteredStudents.length})</span></div>
+          <div className="card-header" style={{ marginBottom: 4 }}>
+            <div className="row">
+              <ListOrdered size={17} color="var(--accent)" />
+              <span className="card-title">
+                {scope === 'rollnumbers' ? 'Alphabetical Roll Number Report' : 'Filtered Student Master Report'} ({filteredStudents.length})
+              </span>
+            </div>
+            <div className="row">
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => setPdfViewOpen(true)}>
+                <FileText size={13} /> PDF View
+              </button>
+              <button type="button" className="btn btn-sm" onClick={exportCurrentReportCSV}>
+                <Download size={13} /> CSV
+              </button>
+            </div>
           </div>
+
           {filteredStudents.length === 0 ? (
             <EmptyState title="No Students Match Current Filters" message="Clear or relax some filters above, or admit students in Master Portal." />
           ) : (
             <div className="table-wrap">
-              <table>
+              <table className="report-table">
                 <thead>
                   <tr>
                     {colGroups.identity && <th>Roll No &amp; {terms.idLabel}</th>}
@@ -742,8 +1031,8 @@ export default function ReportsMaster() {
                       <tr key={s.usn}>
                         {colGroups.identity && (
                           <td>
-                            {s.rollNumber ? <span className="badge badge-success">{s.rollNumber}</span> : <span className="badge badge-warning">Pending</span>}
-                            <div style={{ marginTop: 3 }}><code>{s.idNumber || s.usn}</code></div>
+                            <div>{s.rollNumber ? <span className="badge badge-success">{s.rollNumber}</span> : <span className="badge badge-warning">Pending</span>}</div>
+                            <div style={{ marginTop: 4 }}><code>{s.idNumber || s.usn}</code></div>
                             {s.memberCode && <div className="card-sub">{s.memberCode}</div>}
                           </td>
                         )}
@@ -756,10 +1045,12 @@ export default function ReportsMaster() {
                         )}
                         {colGroups.admissionOrService && (
                           <td>
-                            <strong>{s.dept}</strong> • {s.semester} • {s.admissionYearSelection || `Year ${s.academicYearLevel}`}
+                            <div><strong>{s.dept}</strong> • {s.semester} • {s.admissionYearSelection || `Year ${s.academicYearLevel}`}</div>
                             <div className="card-sub">{s.admissionQuota || '—'} • {s.admissionType || '—'} • {s.admissionDate || '—'}</div>
-                            <span className={`badge ${s.eligibilityStatus === 'Year Back' ? 'badge-danger' : 'badge-success'}`}>{s.eligibilityStatus}</span>
-                            {s.isScholar === 'Yes' && <span className="badge badge-info" style={{ marginLeft: 4 }}>Scholar</span>}
+                            <div className="row" style={{ gap: 4, marginTop: 4 }}>
+                              <span className={`badge ${s.eligibilityStatus === 'Year Back' ? 'badge-danger' : 'badge-success'}`}>{s.eligibilityStatus || 'Eligible'}</span>
+                              {s.isScholar === 'Yes' && <span className="badge badge-info">Scholar</span>}
+                            </div>
                           </td>
                         )}
                         {colGroups.contactAddress && (
@@ -772,7 +1063,9 @@ export default function ReportsMaster() {
                         {colGroups.financeOrPay && (
                           <td>
                             <div>Paid ₹{Number(s.feePaid || 0).toLocaleString()} / ₹{Number(s.feeTotal || 0).toLocaleString()}</div>
-                            <div className="card-sub">Bal: <span className={`badge ${bal <= 0 ? 'badge-success' : 'badge-danger'}`}>₹{bal.toLocaleString()}</span> • {s.scholarship || 'None'}</div>
+                            <div className="card-sub" style={{ marginTop: 3 }}>
+                              Bal: <span className={`badge ${bal <= 0 ? 'badge-success' : 'badge-danger'}`}>₹{bal.toLocaleString()}</span> • {s.scholarship || 'None'}
+                            </div>
                           </td>
                         )}
                         {colGroups.bankOrInsurance && (
@@ -784,7 +1077,9 @@ export default function ReportsMaster() {
                         {colGroups.credentials && (
                           <td>
                             <div>{s.email}</div>
-                            <span className={`badge ${s.isActive === false ? 'badge-danger' : 'badge-success'}`}>{s.isActive === false ? 'Deactivated' : 'Active'}</span>
+                            <div style={{ marginTop: 4 }}>
+                              <span className={`badge ${s.isActive === false ? 'badge-danger' : 'badge-success'}`}>{s.isActive === false ? 'Deactivated' : 'Active'}</span>
+                            </div>
                           </td>
                         )}
                       </tr>
@@ -797,16 +1092,28 @@ export default function ReportsMaster() {
         </div>
       )}
 
+      {/* REPORT DATA TABLE: EMPLOYEES */}
       {isEmployeeScope && (
         <div className="card stack">
-          <div className="card-title">
-            {scope === 'teachers' ? 'Filtered Teachers Report' : scope === 'office' ? 'Filtered Office Workers Report' : 'Filtered All Employees Report'} ({filteredEmployees.length})
+          <div className="card-header" style={{ marginBottom: 4 }}>
+            <div className="card-title">
+              {scope === 'teachers' ? 'Filtered Teachers Report' : scope === 'office' ? 'Filtered Office Workers Report' : 'Filtered All Employees Report'} ({filteredEmployees.length})
+            </div>
+            <div className="row">
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => setPdfViewOpen(true)}>
+                <FileText size={13} /> PDF View
+              </button>
+              <button type="button" className="btn btn-sm" onClick={exportCurrentReportCSV}>
+                <Download size={13} /> CSV
+              </button>
+            </div>
           </div>
+
           {filteredEmployees.length === 0 ? (
             <EmptyState title="No Employees Match Current Filters" message="Clear or relax filters above, or add Teachers / Office Workers in Master Portal." />
           ) : (
             <div className="table-wrap">
-              <table>
+              <table className="report-table">
                 <thead>
                   <tr>
                     {colGroups.identity && <th>ID &amp; Type</th>}
@@ -824,7 +1131,7 @@ export default function ReportsMaster() {
                       {colGroups.identity && (
                         <td>
                           <code>{e.idNumber || e.id}</code>
-                          <div style={{ marginTop: 3 }}><span className="badge">{e._empType}</span></div>
+                          <div style={{ marginTop: 4 }}><span className="badge">{e._empType}</span></div>
                           {e.memberCode && <div className="card-sub">{e.memberCode}</div>}
                         </td>
                       )}
@@ -837,7 +1144,10 @@ export default function ReportsMaster() {
                       )}
                       {colGroups.admissionOrService && (
                         <td>
-                          <strong>{e.designation || e.role || '—'}</strong> <span className="badge badge-info">{e.userType || '—'}</span>
+                          <div className="row" style={{ gap: 5 }}>
+                            <strong>{e.designation || e.role || '—'}</strong>
+                            <span className="badge badge-info">{e.userType || '—'}</span>
+                          </div>
                           <div className="card-sub">{e.staffCategory || '—'} • {e.appointmentType || '—'}</div>
                           <div className="card-sub">{e.dept} • Roles: {(e.roles || []).join(', ') || '—'}</div>
                         </td>
@@ -865,7 +1175,9 @@ export default function ReportsMaster() {
                       {colGroups.credentials && (
                         <td>
                           <div>{e.email}</div>
-                          <span className={`badge ${e.isActive === false ? 'badge-danger' : 'badge-success'}`}>{e.isActive === false ? 'Deactivated' : 'Active'}</span>
+                          <div style={{ marginTop: 4 }}>
+                            <span className={`badge ${e.isActive === false ? 'badge-danger' : 'badge-success'}`}>{e.isActive === false ? 'Deactivated' : 'Active'}</span>
+                          </div>
                         </td>
                       )}
                     </tr>
@@ -877,15 +1189,37 @@ export default function ReportsMaster() {
         </div>
       )}
 
+      {/* REPORT DATA TABLE: FINANCE */}
       {scope === 'finance' && (
         <div className="card stack">
-          <div className="card-title">Consolidated Finance &amp; Payroll Report ({(db.financeRecords || []).length} Ledger Entries &middot; {(db.payrollRecords || []).length} Salary Slips)</div>
+          <div className="card-header" style={{ marginBottom: 4 }}>
+            <div className="card-title">
+              Consolidated Finance &amp; Payroll Report ({(db.financeRecords || []).length} Ledger Entries &middot; {(db.payrollRecords || []).length} Salary Slips)
+            </div>
+            <div className="row">
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => setPdfViewOpen(true)}>
+                <FileText size={13} /> PDF View
+              </button>
+              <button type="button" className="btn btn-sm" onClick={exportCurrentReportCSV}>
+                <Download size={13} /> CSV
+              </button>
+            </div>
+          </div>
+
           {(db.financeRecords || []).length === 0 ? (
-            <EmptyState title="No Financial Transactions Yet" message="Record fee receipts, salaries, or expenses in the Accountant &amp; Finance tab." />
+            <EmptyState title="No Financial Transactions Yet" message="Record fee receipts, salaries, or expenses in the Accountant & Finance tab." />
           ) : (
             <div className="table-wrap">
-              <table>
-                <thead><tr><th>Receipt / Date</th><th>Type &amp; Category</th><th>Name / ID</th><th>Mode</th><th>Amount</th></tr></thead>
+              <table className="report-table">
+                <thead>
+                  <tr>
+                    <th>Receipt / Date</th>
+                    <th>Type &amp; Category</th>
+                    <th>Name / ID</th>
+                    <th>Mode</th>
+                    <th>Amount</th>
+                  </tr>
+                </thead>
                 <tbody>
                   {(db.financeRecords || []).map((f) => (
                     <tr key={f.id}>
@@ -902,6 +1236,50 @@ export default function ReportsMaster() {
           )}
         </div>
       )}
+
+      {/* PDF VIEW & EXPORT MODAL */}
+      <Modal
+        open={pdfViewOpen}
+        onClose={() => setPdfViewOpen(false)}
+        title={pdfDoc ? `PDF View — ${pdfDoc.reportTitle}` : 'Report PDF View'}
+        wide
+      >
+        <div className="stack" style={{ gap: 12 }}>
+          <div className="pdf-preview-toolbar">
+            <div className="row">
+              <button
+                type="button"
+                className={`btn btn-sm ${pdfOrientation === 'landscape' ? 'btn-primary' : ''}`}
+                onClick={() => setPdfOrientation('landscape')}
+              >
+                A4 Landscape
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${pdfOrientation === 'portrait' ? 'btn-primary' : ''}`}
+                onClick={() => setPdfOrientation('portrait')}
+              >
+                A4 Portrait
+              </button>
+            </div>
+            <div className="row">
+              <button type="button" className="btn btn-sm" onClick={openPdfInNewTab}>
+                <ExternalLink size={13} /> Open Full Tab
+              </button>
+              <button type="button" className="btn btn-sm btn-primary" onClick={saveOrPrintPdf}>
+                <Printer size={13} /> Save / Print PDF
+              </button>
+            </div>
+          </div>
+          {pdfDoc && (
+            <iframe
+              title="Report PDF Preview"
+              className="pdf-preview-frame"
+              srcDoc={pdfDoc.fullHtml}
+            />
+          )}
+        </div>
+      </Modal>
     </div>
   );
 }

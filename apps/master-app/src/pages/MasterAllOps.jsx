@@ -4,10 +4,12 @@ import {
   useCampusStore,
   getTerminology,
   isReplacementActive,
+  buildTitledName,
   PageHeader,
   EmptyState,
   FileUploadButton,
-  DownloadFileButton,
+  MasterSelect,
+  CustomizableSelect,
 } from '@campus/shared-core';
 
 export default function MasterAllOps() {
@@ -15,21 +17,15 @@ export default function MasterAllOps() {
   const terms = getTerminology(db);
   const [subTab, setSubTab] = useState('subjects');
 
-  // Subjects
-  const [sForm, setSForm] = useState({ code: '', name: '', dept: '', semester: db.masterSettings.semesters[0] || '1st Sem', type: 'Theory', facultyId: '' });
-  // Batches (Class & Practical/Lab)
+  const [sForm, setSForm] = useState({ code: '', name: '', dept: db.departments[0]?.code || '', semester: db.masterSettings.semesters[0] || '1st Sem', type: 'Theory', facultyId: '' });
   const [bForm, setBForm] = useState({ name: '', batchType: 'Practical', dept: db.departments[0]?.code || '', semester: db.masterSettings.semesters[0] || '1st Sem', facultyId: '', room: '', studentUsns: [] });
-  // Timetable
   const [ttDept, setTtDept] = useState(db.departments[0]?.code || 'CSE');
   const [ttSem, setTtSem] = useState(db.masterSettings.semesters[0] || '1st Sem');
   const [cellForm, setCellForm] = useState({ day: db.timetable.days[0] || 'Monday', slot: db.timetable.slots[0] || '', subjectId: '', room: '', replacementFacultyId: '' });
-  // Exams & Hall Tickets
   const [exForm, setExForm] = useState({ examName: '', subjectId: '', date: '', time: '', room: '', invigilatorId: '' });
   const [htForm, setHtForm] = useState({ usn: '', semester: db.masterSettings.semesters[0] || '1st Sem', examTitle: '', fileName: '', fileDataUrl: '' });
-  // Projects & Meetings
   const [pgForm, setPgForm] = useState({ groupName: '', projectTitle: '', facultyId: '', studentUsns: [], maxMarks: 50 });
   const [mForm, setMForm] = useState({ title: '', date: '', time: '', venue: '', agenda: '' });
-  // Calendar, Certificates & Finance
   const [cForm, setCForm] = useState({ date: '', endDate: '', title: '', category: 'Academic', description: '' });
   const [certForm, setCertForm] = useState({ usn: '', type: 'Bonafide Certificate', remarks: '', fileName: '', fileDataUrl: '' });
   const [finForm, setFinForm] = useState({ type: 'Fee Receipt', refName: '', usnOrId: '', amount: '', date: new Date().toISOString().slice(0, 10), mode: 'UPI' });
@@ -43,7 +39,7 @@ export default function MasterAllOps() {
         id: `SUB-${Date.now().toString().slice(-4)}`,
         ...sForm,
         code: sForm.code.trim().toUpperCase(),
-        facultyName: fac ? fac.name : 'Unassigned',
+        facultyName: fac ? buildTitledName(fac) : 'Unassigned',
       }, ...prev.subjects],
     }), `${terms.subjectLabel} allotted by Master!`);
     setSForm({ ...sForm, code: '', name: '' });
@@ -53,7 +49,7 @@ export default function MasterAllOps() {
     const fac = db.teachers.find((t) => t.id === facId);
     updateDb((prev) => ({
       ...prev,
-      subjects: prev.subjects.map((s) => (s.id === subId ? { ...s, facultyId: facId, facultyName: fac ? fac.name : 'Unassigned' } : s)),
+      subjects: prev.subjects.map((s) => (s.id === subId ? { ...s, facultyId: facId, facultyName: fac ? buildTitledName(fac) : 'Unassigned' } : s)),
     }), 'Faculty allotment updated!');
   };
 
@@ -74,7 +70,7 @@ export default function MasterAllOps() {
       facultyName: sub.facultyName,
       room: cellForm.room,
       replacementFacultyId: rep ? rep.id : '',
-      replacementFacultyName: rep ? rep.name : '',
+      replacementFacultyName: rep ? buildTitledName(rep) : '',
     };
     updateDb((prev) => ({
       ...prev,
@@ -143,7 +139,7 @@ export default function MasterAllOps() {
     <div className="stack">
       <PageHeader
         title="Master All-Portal Control Center"
-        subtitle="Full administrative authority: change, allot, override, or manage any module from College, HOD, Faculty, and Student portals in one place."
+        subtitle="Full administrative authority across all 4 portals — every selection includes Customize &amp; Remove buttons."
       />
 
       <div className="tabs">
@@ -158,28 +154,30 @@ export default function MasterAllOps() {
 
       {subTab === 'subjects' && (
         <div className="stack">
-          <form className="card grid-3" onSubmit={addSubject}>
-            <input className="input" placeholder="Code" value={sForm.code} onChange={(e) => setSForm({ ...sForm, code: e.target.value })} required />
-            <input className="input" placeholder={`${terms.subjectLabel} Name`} value={sForm.name} onChange={(e) => setSForm({ ...sForm, name: e.target.value })} required />
-            <input className="input" placeholder={terms.deptLabel} value={sForm.dept} onChange={(e) => setSForm({ ...sForm, dept: e.target.value })} required />
-            <select className="select" value={sForm.semester} onChange={(e) => setSForm({ ...sForm, semester: e.target.value })}>
-              {db.masterSettings.semesters.map((s) => <option key={s}>{s}</option>)}
-            </select>
-            <select className="select" value={sForm.type} onChange={(e) => setSForm({ ...sForm, type: e.target.value })}>
-              <option>Theory</option><option>{terms.practicalLabel}</option><option>Theory + {terms.practicalLabel}</option>
-            </select>
-            <select className="select" value={sForm.facultyId} onChange={(e) => setSForm({ ...sForm, facultyId: e.target.value })}>
-              <option value="">Allot Faculty...</option>
-              {db.teachers.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.designation})</option>)}
-            </select>
-            <button className="btn btn-primary" type="submit"><Plus size={15} /> Allot {terms.subjectLabel}</button>
+          <form className="card stack" onSubmit={addSubject}>
+            <div className="card-title">Allot {terms.subjectLabel} to Faculty</div>
+            <div className="grid-3">
+              <div className="field"><label>Code *</label><input className="input" placeholder="Code" value={sForm.code} onChange={(e) => setSForm({ ...sForm, code: e.target.value })} required /></div>
+              <div className="field"><label>{terms.subjectLabel} Name *</label><input className="input" placeholder={`${terms.subjectLabel} Name`} value={sForm.name} onChange={(e) => setSForm({ ...sForm, name: e.target.value })} required /></div>
+              <MasterSelect optionKey="departments" label="Basic Course / Dept" value={sForm.dept} onChange={(val) => setSForm({ ...sForm, dept: val })} required />
+              <MasterSelect optionKey="semesters" label="Year / Standard / Sem" value={sForm.semester} onChange={(val) => setSForm({ ...sForm, semester: val })} allowEmpty={false} />
+              <MasterSelect optionKey="subjectTypes" label="Subject Type" value={sForm.type} onChange={(val) => setSForm({ ...sForm, type: val })} allowEmpty={false} />
+              <div className="field">
+                <label>Allot Faculty</label>
+                <select className="select" value={sForm.facultyId} onChange={(e) => setSForm({ ...sForm, facultyId: e.target.value })}>
+                  <option value="">Allot Faculty...</option>
+                  {db.teachers.map((t) => <option key={t.id} value={t.id}>{buildTitledName(t)} ({t.designation})</option>)}
+                </select>
+              </div>
+            </div>
+            <div><button className="btn btn-primary" type="submit"><Plus size={15} /> Allot {terms.subjectLabel}</button></div>
           </form>
 
           <div className="card">
             {db.subjects.length === 0 ? <EmptyState title={`No ${terms.subjectLabel}s Yet`} message="Add and allot above." /> : (
               <div className="table-wrap">
                 <table>
-                  <thead><tr><th>Code</th><th>Name</th><th>{terms.deptLabel} / {terms.termLabel}</th><th>Allotted Faculty</th><th>Delete</th></tr></thead>
+                  <thead><tr><th>Code</th><th>Name</th><th>Basic Course / Term</th><th>Allotted Faculty</th><th>Delete</th></tr></thead>
                   <tbody>
                     {db.subjects.map((s) => (
                       <tr key={s.id}>
@@ -189,7 +187,7 @@ export default function MasterAllOps() {
                         <td>
                           <select className="select" value={s.facultyId} onChange={(e) => replaceSubFaculty(s.id, e.target.value)}>
                             <option value="">Unassigned</option>
-                            {db.teachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                            {db.teachers.map((t) => <option key={t.id} value={t.id}>{buildTitledName(t)}</option>)}
                           </select>
                         </td>
                         <td><button className="btn btn-sm btn-danger" onClick={() => updateDb((prev) => ({ ...prev, subjects: prev.subjects.filter((x) => x.id !== s.id) }), 'Deleted')}><Trash2 size={13} /></button></td>
@@ -202,33 +200,52 @@ export default function MasterAllOps() {
           </div>
 
           <form className="card stack" onSubmit={saveCell}>
-            <div className="row" style={{ justifyContent: 'space-between' }}>
-              <span className="card-title">Quick Timetable Slot Control</span>
-              <div className="row">
-                <input className="input" style={{ width: 120 }} value={ttDept} onChange={(e) => setTtDept(e.target.value)} />
-                <select className="select" style={{ width: 140 }} value={ttSem} onChange={(e) => setTtSem(e.target.value)}>
-                  {db.masterSettings.semesters.map((s) => <option key={s}>{s}</option>)}
-                </select>
-              </div>
+            <div className="card-title">Quick Timetable Slot Control (Customizable Days &amp; Slots)</div>
+            <div className="grid-2">
+              <MasterSelect optionKey="departments" label="Basic Course / Dept" value={ttDept} onChange={setTtDept} />
+              <MasterSelect optionKey="semesters" label="Year / Standard / Sem" value={ttSem} onChange={setTtSem} allowEmpty={false} />
             </div>
             <div className="grid-3">
-              <select className="select" value={cellForm.day} onChange={(e) => setCellForm({ ...cellForm, day: e.target.value })}>{db.timetable.days.map((d) => <option key={d}>{d}</option>)}</select>
-              <select className="select" value={cellForm.slot} onChange={(e) => setCellForm({ ...cellForm, slot: e.target.value })}>{db.timetable.slots.map((s) => <option key={s}>{s}</option>)}</select>
-              <select className="select" value={cellForm.subjectId} onChange={(e) => setCellForm({ ...cellForm, subjectId: e.target.value })} required>
-                <option value="">Select {terms.subjectLabel}...</option>
-                {db.subjects.map((s) => <option key={s.id} value={s.id}>{s.code} {s.name}</option>)}
-              </select>
-              <input className="input" placeholder="Room / Ward / Lab" value={cellForm.room} onChange={(e) => setCellForm({ ...cellForm, room: e.target.value })} />
-              <select className="select" value={cellForm.replacementFacultyId} onChange={(e) => setCellForm({ ...cellForm, replacementFacultyId: e.target.value })}>
-                <option value="">No Replacement</option>
-                {db.teachers.map((t) => <option key={t.id} value={t.id}>Replace with: {t.name}</option>)}
-              </select>
-              <button className="btn btn-primary" type="submit"><RefreshCw size={14} /> Update Timetable</button>
+              <CustomizableSelect
+                label="Day"
+                value={cellForm.day}
+                onChange={(val) => setCellForm({ ...cellForm, day: val })}
+                options={db.timetable.days}
+                allowEmpty={false}
+                onAddOption={(d) => updateDb((p) => ({ ...p, timetable: { ...p.timetable, days: [...p.timetable.days, d] } }), `Added day "${d}"`)}
+                onRemoveOption={(d) => updateDb((p) => ({ ...p, timetable: { ...p.timetable, days: p.timetable.days.filter((x) => x !== d) } }), `Removed day "${d}"`)}
+              />
+              <CustomizableSelect
+                label="Time Slot"
+                value={cellForm.slot}
+                onChange={(val) => setCellForm({ ...cellForm, slot: val })}
+                options={db.timetable.slots}
+                allowEmpty={false}
+                onAddOption={(sl) => updateDb((p) => ({ ...p, timetable: { ...p.timetable, slots: [...p.timetable.slots, sl] } }), `Added slot "${sl}"`)}
+                onRemoveOption={(sl) => updateDb((p) => ({ ...p, timetable: { ...p.timetable, slots: p.timetable.slots.filter((x) => x !== sl) } }), `Removed slot "${sl}"`)}
+              />
+              <div className="field">
+                <label>Select {terms.subjectLabel} *</label>
+                <select className="select" value={cellForm.subjectId} onChange={(e) => setCellForm({ ...cellForm, subjectId: e.target.value })} required>
+                  <option value="">Select {terms.subjectLabel}...</option>
+                  {db.subjects.map((s) => <option key={s.id} value={s.id}>{s.code} {s.name}</option>)}
+                </select>
+              </div>
+              <div className="field"><label>Room / Ward / Lab</label><input className="input" placeholder="Room / Ward / Lab" value={cellForm.room} onChange={(e) => setCellForm({ ...cellForm, room: e.target.value })} /></div>
+              <div className="field">
+                <label>Replacement Faculty</label>
+                <select className="select" value={cellForm.replacementFacultyId} onChange={(e) => setCellForm({ ...cellForm, replacementFacultyId: e.target.value })}>
+                  <option value="">No Replacement</option>
+                  {db.teachers.map((t) => <option key={t.id} value={t.id}>Replace with: {buildTitledName(t)}</option>)}
+                </select>
+              </div>
+              <div className="field" style={{ justifyContent: 'flex-end' }}>
+                <button className="btn btn-primary" type="submit"><RefreshCw size={14} /> Update Timetable</button>
+              </div>
             </div>
           </form>
         </div>
       )}
-
 
       {subTab === 'batches' && (
         <div className="stack">
@@ -240,36 +257,34 @@ export default function MasterAllOps() {
               batches: [{
                 id: `BAT-${Date.now().toString().slice(-4)}`,
                 ...bForm,
-                facultyName: fac ? fac.name : 'Unassigned',
+                facultyName: fac ? buildTitledName(fac) : 'Unassigned',
                 createdBy: `${currentUser.name} (Master)`,
                 createdAt: new Date().toISOString().slice(0, 10),
               }, ...(prev.batches || [])],
-            }), `${bForm.batchType === 'Practical' ? terms.practicalLabel : 'Class'} Batch "${bForm.name}" created!`);
+            }), `${bForm.batchType} Batch "${bForm.name}" created!`);
             setBForm({ ...bForm, name: '', room: '', studentUsns: [] });
           }}>
             <div className="card-title">Create Class or {terms.practicalLabel} Batch (Master Control)</div>
             <div className="grid-3">
-              <input className="input" placeholder={`Batch Name (e.g. Section A / ${terms.practicalLabel} B1)`} value={bForm.name} onChange={(e) => setBForm({ ...bForm, name: e.target.value })} required />
-              <select className="select" value={bForm.batchType} onChange={(e) => setBForm({ ...bForm, batchType: e.target.value })}>
-                <option value="Class">Class Batch (Theory / Section)</option>
-                <option value="Practical">{terms.practicalLabel} Batch</option>
-              </select>
-              <input className="input" placeholder={terms.deptLabel} value={bForm.dept} onChange={(e) => setBForm({ ...bForm, dept: e.target.value })} required />
-              <select className="select" value={bForm.semester} onChange={(e) => setBForm({ ...bForm, semester: e.target.value })}>
-                {db.masterSettings.semesters.map((s) => <option key={s}>{s}</option>)}
-              </select>
-              <select className="select" value={bForm.facultyId} onChange={(e) => setBForm({ ...bForm, facultyId: e.target.value })}>
-                <option value="">Assign In-Charge Faculty...</option>
-                {db.teachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-              </select>
-              <input className="input" placeholder="Room / Lab / Ward No." value={bForm.room} onChange={(e) => setBForm({ ...bForm, room: e.target.value })} />
+              <div className="field"><label>Batch Name *</label><input className="input" placeholder={`e.g. Section A / ${terms.practicalLabel} B1`} value={bForm.name} onChange={(e) => setBForm({ ...bForm, name: e.target.value })} required /></div>
+              <MasterSelect optionKey="batchTypes" label="Batch Type" value={bForm.batchType} onChange={(val) => setBForm({ ...bForm, batchType: val })} allowEmpty={false} />
+              <MasterSelect optionKey="departments" label="Basic Course / Dept" value={bForm.dept} onChange={(val) => setBForm({ ...bForm, dept: val })} required />
+              <MasterSelect optionKey="semesters" label="Year / Standard / Sem" value={bForm.semester} onChange={(val) => setBForm({ ...bForm, semester: val })} allowEmpty={false} />
+              <div className="field">
+                <label>In-Charge Faculty</label>
+                <select className="select" value={bForm.facultyId} onChange={(e) => setBForm({ ...bForm, facultyId: e.target.value })}>
+                  <option value="">Assign In-Charge Faculty...</option>
+                  {db.teachers.map((t) => <option key={t.id} value={t.id}>{buildTitledName(t)}</option>)}
+                </select>
+              </div>
+              <div className="field"><label>Room / Lab / Ward No.</label><input className="input" placeholder="Room / Lab / Ward No." value={bForm.room} onChange={(e) => setBForm({ ...bForm, room: e.target.value })} /></div>
             </div>
             <div className="field">
               <label>Select Students for This Batch ({bForm.studentUsns.length} selected):</label>
               <div className="row">
                 {db.students.filter((s) => s.semester === bForm.semester && (!bForm.dept || s.dept.toLowerCase() === bForm.dept.toLowerCase())).map((s) => (
                   <button type="button" key={s.usn} className={`btn btn-sm ${bForm.studentUsns.includes(s.usn) ? 'btn-primary' : ''}`} onClick={() => setBForm((p) => ({ ...p, studentUsns: p.studentUsns.includes(s.usn) ? p.studentUsns.filter((u) => u !== s.usn) : [...p.studentUsns, s.usn] }))}>
-                    {bForm.studentUsns.includes(s.usn) ? '✓ ' : '+ '}{s.name} ({s.usn})
+                    {bForm.studentUsns.includes(s.usn) ? '✓ ' : '+ '}{s.name} ({s.rollNumber || s.usn})
                   </button>
                 ))}
               </div>
@@ -281,12 +296,12 @@ export default function MasterAllOps() {
             {(db.batches || []).length === 0 ? <EmptyState title="No Batches Created Yet" message={`Create Class or ${terms.practicalLabel} batches above or in HOD Portal.`} /> : (
               <div className="table-wrap">
                 <table>
-                  <thead><tr><th>Batch Name</th><th>Type</th><th>{terms.deptLabel} / {terms.termLabel}</th><th>Faculty &amp; Room</th><th>Students</th><th>Delete</th></tr></thead>
+                  <thead><tr><th>Batch Name</th><th>Type</th><th>Basic Course / Term</th><th>Faculty &amp; Room</th><th>Students</th><th>Delete</th></tr></thead>
                   <tbody>
                     {(db.batches || []).map((b) => (
                       <tr key={b.id}>
                         <td><strong>{b.name}</strong></td>
-                        <td><span className={`badge ${b.batchType === 'Practical' ? 'badge-info' : ''}`}>{b.batchType === 'Practical' ? terms.practicalLabel : 'Class'}</span></td>
+                        <td><span className={`badge ${b.batchType === 'Practical' ? 'badge-info' : ''}`}>{b.batchType}</span></td>
                         <td>{b.dept} • {b.semester}</td>
                         <td>{b.facultyName} {b.room ? `(${b.room})` : ''}</td>
                         <td>{(b.studentUsns || []).length} student(s)</td>
@@ -310,7 +325,7 @@ export default function MasterAllOps() {
             if (!sub) return;
             updateDb((prev) => ({
               ...prev,
-              exams: [{ id: `EXM-${Date.now().toString().slice(-4)}`, examName: exForm.examName, subjectId: sub.id, subjectName: `${sub.code} ${sub.name}`, semester: sub.semester, dept: sub.dept, date: exForm.date, time: exForm.time, room: exForm.room, invigilatorId: inv?.id || '', invigilatorName: inv?.name || 'TBD' }, ...prev.exams],
+              exams: [{ id: `EXM-${Date.now().toString().slice(-4)}`, examName: exForm.examName, subjectId: sub.id, subjectName: `${sub.code} ${sub.name}`, semester: sub.semester, dept: sub.dept, date: exForm.date, time: exForm.time, room: exForm.room, invigilatorId: inv?.id || '', invigilatorName: inv ? buildTitledName(inv) : 'TBD' }, ...prev.exams],
             }), 'Exam scheduled!');
             setExForm({ examName: '', subjectId: '', date: '', time: '', room: '', invigilatorId: '' });
           }}>
@@ -341,8 +356,9 @@ export default function MasterAllOps() {
             <div className="card-title">Upload Hall Ticket ({db.hallTickets.length})</div>
             <select className="select" value={htForm.usn} onChange={(e) => setHtForm({ ...htForm, usn: e.target.value })} required>
               <option value="">Select Student...</option>
-              {db.students.map((s) => <option key={s.usn} value={s.usn}>{s.name} ({s.usn})</option>)}
+              {db.students.map((s) => <option key={s.usn} value={s.usn}>{s.name} ({s.rollNumber || s.usn})</option>)}
             </select>
+            <MasterSelect optionKey="semesters" label="Year / Standard / Sem" value={htForm.semester} onChange={(val) => setHtForm({ ...htForm, semester: val })} allowEmpty={false} />
             <input className="input" placeholder="Exam Title" value={htForm.examTitle} onChange={(e) => setHtForm({ ...htForm, examTitle: e.target.value })} required />
             <div className="row">
               <FileUploadButton label={htForm.fileName || 'Attach Hall Ticket PDF/Img'} onUploaded={(f) => setHtForm((p) => ({ ...p, fileName: f.name, fileDataUrl: f.dataUrl }))} onError={(m) => showToast(m, 'error')} />
@@ -358,12 +374,12 @@ export default function MasterAllOps() {
           {db.students.length === 0 ? <EmptyState title="No Students" message="Add students first." /> : (
             <div className="table-wrap">
               <table>
-                <thead><tr><th>{terms.idLabel} &amp; Name</th><th>{terms.termLabel} / Year</th><th>Status</th><th>Master Override</th></tr></thead>
+                <thead><tr><th>Roll / {terms.idLabel} &amp; Name</th><th>Basic Course / Term</th><th>Status</th><th>Master Override</th></tr></thead>
                 <tbody>
                   {db.students.map((s) => (
                     <tr key={s.usn}>
-                      <td><strong>{s.name}</strong> ({s.usn})</td>
-                      <td>{s.semester} • Year {s.academicYearLevel}</td>
+                      <td><strong>{s.name}</strong> ({s.rollNumber || s.usn})</td>
+                      <td>{s.dept} • {s.semester} • {s.admissionYearSelection || `Year ${s.academicYearLevel}`}</td>
                       <td><span className={`badge ${s.eligibilityStatus === 'Year Back' ? 'badge-danger' : 'badge-success'}`}>{s.eligibilityStatus}</span></td>
                       <td className="row">
                         <button className="btn btn-sm btn-success" onClick={() => setEligibility(s.usn, 'Eligible')}>Eligible</button>
@@ -428,7 +444,7 @@ export default function MasterAllOps() {
             e.preventDefault();
             const fac = db.teachers.find((t) => t.id === pgForm.facultyId);
             if (!fac || !pgForm.studentUsns.length) return;
-            updateDb((p) => ({ ...p, projectGroups: [{ id: `PG-${Date.now().toString().slice(-4)}`, ...pgForm, facultyName: fac.name, marks: 0, meetings: [] }, ...p.projectGroups] }), `${terms.projectLabel} group allotted!`);
+            updateDb((p) => ({ ...p, projectGroups: [{ id: `PG-${Date.now().toString().slice(-4)}`, ...pgForm, facultyName: buildTitledName(fac), marks: 0, meetings: [] }, ...p.projectGroups] }), `${terms.projectLabel} group allotted!`);
             setPgForm({ groupName: '', projectTitle: '', facultyId: '', studentUsns: [], maxMarks: 50 });
           }}>
             <div className="card-title">Allot {terms.projectLabel} Group ({db.projectGroups.length})</div>
@@ -436,12 +452,12 @@ export default function MasterAllOps() {
             <input className="input" placeholder={`${terms.projectLabel} Title`} value={pgForm.projectTitle} onChange={(e) => setPgForm({ ...pgForm, projectTitle: e.target.value })} required />
             <select className="select" value={pgForm.facultyId} onChange={(e) => setPgForm({ ...pgForm, facultyId: e.target.value })} required>
               <option value="">Allot Guide...</option>
-              {db.teachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              {db.teachers.map((t) => <option key={t.id} value={t.id}>{buildTitledName(t)}</option>)}
             </select>
             <div className="row">
               {db.students.map((s) => (
                 <button type="button" key={s.usn} className={`btn btn-sm ${pgForm.studentUsns.includes(s.usn) ? 'btn-primary' : ''}`} onClick={() => setPgForm((p) => ({ ...p, studentUsns: p.studentUsns.includes(s.usn) ? p.studentUsns.filter((u) => u !== s.usn) : [...p.studentUsns, s.usn] }))}>
-                  {s.name} ({s.usn})
+                  {s.name} ({s.rollNumber || s.usn})
                 </button>
               ))}
             </div>
@@ -475,6 +491,7 @@ export default function MasterAllOps() {
           }}>
             <div className="card-title">Add {terms.termLabel} Calendar ({db.semesterCalendar.length})</div>
             <input type="date" className="input" value={cForm.date} onChange={(e) => setCForm({ ...cForm, date: e.target.value })} required />
+            <MasterSelect optionKey="calendarCategories" label="Event Category" value={cForm.category} onChange={(val) => setCForm({ ...cForm, category: val })} allowEmpty={false} />
             <input className="input" placeholder="Event Title" value={cForm.title} onChange={(e) => setCForm({ ...cForm, title: e.target.value })} required />
             <input className="input" placeholder="Description" value={cForm.description} onChange={(e) => setCForm({ ...cForm, description: e.target.value })} />
             <button className="btn btn-primary" type="submit"><Plus size={14} /> Add Event</button>
@@ -490,9 +507,9 @@ export default function MasterAllOps() {
             <div className="card-title">Upload Certificate ({db.certificates.length})</div>
             <select className="select" value={certForm.usn} onChange={(e) => setCertForm({ ...certForm, usn: e.target.value })} required>
               <option value="">Select Student...</option>
-              {db.students.map((s) => <option key={s.usn} value={s.usn}>{s.name} ({s.usn})</option>)}
+              {db.students.map((s) => <option key={s.usn} value={s.usn}>{s.name} ({s.rollNumber || s.usn})</option>)}
             </select>
-            <input className="input" placeholder="Certificate Type" value={certForm.type} onChange={(e) => setCertForm({ ...certForm, type: e.target.value })} required />
+            <MasterSelect optionKey="certificateTypes" label="Certificate Type" value={certForm.type} onChange={(val) => setCertForm({ ...certForm, type: val })} allowEmpty={false} />
             <FileUploadButton label={certForm.fileName || 'Attach File'} onUploaded={(f) => setCertForm((p) => ({ ...p, fileName: f.name, fileDataUrl: f.dataUrl }))} onError={(m) => showToast(m, 'error')} />
             <button className="btn btn-primary" type="submit"><Upload size={14} /> Upload</button>
           </form>
@@ -507,10 +524,9 @@ export default function MasterAllOps() {
             }), 'Finance entry recorded!');
             setFinForm({ ...finForm, refName: '', usnOrId: '', amount: '' });
           }}>
-            <div className="card-title">Record Finance Entry ({db.financeRecords.length})</div>
-            <select className="select" value={finForm.type} onChange={(e) => setFinForm({ ...finForm, type: e.target.value })}>
-              <option>Fee Receipt</option><option>Salary</option><option>Scholarship</option><option>Expense</option>
-            </select>
+            <div className="card-title">Quick Finance Entry ({db.financeRecords.length})</div>
+            <MasterSelect optionKey="financeTypes" label="Transaction Type" value={finForm.type} onChange={(val) => setFinForm({ ...finForm, type: val })} allowEmpty={false} />
+            <MasterSelect optionKey="paymentModes" label="Payment Mode" value={finForm.mode} onChange={(val) => setFinForm({ ...finForm, mode: val })} allowEmpty={false} />
             <input className="input" placeholder="Name" value={finForm.refName} onChange={(e) => setFinForm({ ...finForm, refName: e.target.value })} required />
             <input className="input" placeholder={`${terms.idLabel} (optional)`} value={finForm.usnOrId} onChange={(e) => setFinForm({ ...finForm, usnOrId: e.target.value })} />
             <input type="number" className="input" placeholder="Amount (₹)" value={finForm.amount} onChange={(e) => setFinForm({ ...finForm, amount: e.target.value })} required />

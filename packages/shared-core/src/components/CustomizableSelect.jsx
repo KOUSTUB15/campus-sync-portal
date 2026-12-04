@@ -27,6 +27,7 @@ export function CustomizableSelect({
   disabled = false,
   allowEmpty = true,
   emptyLabel,
+  hideActions = false,
   className = '',
   style,
 }) {
@@ -72,6 +73,7 @@ export function CustomizableSelect({
     <div className={`field ${className}`} style={style}>
       <div className="custom-select-head">
         {label ? <label>{label}{required ? ' *' : ''}</label> : <span />}
+        {!hideActions && (
         <div className="custom-select-actions">
           {onAddOption && (
             <button
@@ -96,6 +98,7 @@ export function CustomizableSelect({
             </button>
           )}
         </div>
+        )}
       </div>
 
       <select
@@ -178,6 +181,7 @@ export function MasterSelect({
   required = false,
   disabled = false,
   allowEmpty = true,
+  hideActions = false,
   className = '',
   style,
 }) {
@@ -344,6 +348,7 @@ export function MasterSelect({
       required={required}
       disabled={disabled}
       allowEmpty={allowEmpty}
+      hideActions={hideActions}
       className={className}
       style={style}
     />

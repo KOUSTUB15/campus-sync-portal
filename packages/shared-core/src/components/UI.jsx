@@ -62,11 +62,11 @@ export function BarChart({ items }) {
   );
 }
 
-export function Modal({ open, onClose, title, boxClassName = '', children }) {
+export function Modal({ open, onClose, title, wide = false, children }) {
   if (!open) return null;
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className={`modal-box ${boxClassName}`.trim()} onClick={(e) => e.stopPropagation()}>
+      <div className={`modal-box ${wide ? 'modal-wide' : ''}`} onClick={(e) => e.stopPropagation()}>
         <div className="card-header" style={{ paddingBottom: 12, borderBottom: '1px solid var(--border)' }}>
           <div className="card-title">{title}</div>
           <button className="btn btn-sm" onClick={onClose} aria-label="Close"><X size={15} /></button>

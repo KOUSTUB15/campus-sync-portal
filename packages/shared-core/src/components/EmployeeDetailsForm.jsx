@@ -1,22 +1,27 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, RefreshCw, CheckCircle2, XCircle, Copy, UserCheck } from 'lucide-react';
+import { Plus, RefreshCw, CheckCircle2, XCircle, Copy, UserCheck, Trash2 } from 'lucide-react';
 import { useCampusStore } from '../StoreContext.jsx';
 import {
   getTerminology,
   getServiceOptions,
+  getCustomSelectOptions,
   getTeacherRoleNames,
   buildFullName,
+  buildTitledName,
   generateMemberCredentials,
 } from '../initialData.js';
 import { FileUploadButton } from './UI.jsx';
+import { MasterSelect } from './CustomizableSelect.jsx';
 
 function makeDefaultDraft(db, entityType, availableTeacherRoles, availableOfficeRoles) {
   const opts = getServiceOptions(db);
+  const titleOpts = getCustomSelectOptions(db, 'teacherTitles');
   const firstDept = db.departments[0]?.code || '';
   const firstSem = db.masterSettings.activeSemester || db.masterSettings.semesters[0] || '1st Sem';
 
   const defaultsByType = {
     teacher: {
+      title: titleOpts[0] || 'Dr.',
       staffCategory: opts.staffCategories.find((x) => x.toLowerCase().includes('teaching')) || opts.staffCategories[0] || 'Teaching Staff',
       appointmentType: opts.appointmentTypes[0] || 'Permanent',
       designation: 'Faculty',
@@ -24,6 +29,7 @@ function makeDefaultDraft(db, entityType, availableTeacherRoles, availableOffice
       roles: [availableTeacherRoles.includes('Faculty') ? 'Faculty' : (availableTeacherRoles[0] || 'Faculty')],
     },
     office: {
+      title: 'Mr.',
       staffCategory: opts.staffCategories.find((x) => x.toLowerCase().includes('non-teaching') || x.toLowerCase().includes('admin')) || opts.staffCategories[1] || 'Non-Teaching Staff',
       appointmentType: opts.appointmentTypes[0] || 'Permanent',
       designation: availableOfficeRoles[0] || 'College Admin',
@@ -31,6 +37,7 @@ function makeDefaultDraft(db, entityType, availableTeacherRoles, availableOffice
       roles: [availableOfficeRoles[0] || 'College Admin'],
     },
     student: {
+      title: 'Mr.',
       staffCategory: opts.staffCategories.find((x) => x.toLowerCase().includes('student')) || 'Student / Learner',
       appointmentType: opts.appointmentTypes.find((x) => x.toLowerCase().includes('admission')) || 'Regular Admission',
       designation: 'Student',
@@ -41,6 +48,7 @@ function makeDefaultDraft(db, entityType, availableTeacherRoles, availableOffice
 
   return {
     // Section 1: Personal Details
+    title: defaultsByType.title,
     firstName: '',
     middleName: '',
     lastName: '',
@@ -57,7 +65,7 @@ function makeDefaultDraft(db, entityType, availableTeacherRoles, availableOffice
     aadharNo: '',
     documents: [],
 
-    // Section 2: Service Details (Customizable)
+    // Section 2: Service Details (All Customizable with Customize & Remove)
     staffCategory: defaultsByType.staffCategory,
     appointmentType: defaultsByType.appointmentType,
     dept: firstDept,
@@ -67,7 +75,7 @@ function makeDefaultDraft(db, entityType, availableTeacherRoles, availableOffice
     extraModules: [],
     dutyNotes: '',
 
-    // Student-specific academic fields inside Service Details
+    // Student-specific fallback fields
     semester: firstSem,
     admissionQuota: 'Govt',
     parentName: '',
@@ -117,6 +125,7 @@ function hydrateFromExisting(db, entityType, rec, availableTeacherRoles, availab
   return {
     ...base,
     ...rec,
+    title: rec.title ?? base.title,
     firstName,
     middleName,
     lastName,
@@ -139,15 +148,13 @@ function hydrateFromExisting(db, entityType, rec, availableTeacherRoles, availab
 export function EmployeeDetailsForm({ entityType, editingRecord, onSaved, onCancelEdit }) {
   const { db, updateDb, showToast } = useCampusStore();
   const terms = getTerminology(db);
-  const serviceOpts = getServiceOptions(db);
   const availableTeacherRoles = getTeacherRoleNames(db);
   const availableOfficeRoles = (db.officeRoles && db.officeRoles.length)
     ? db.officeRoles.map((r) => r.name)
     : ['College Admin', 'Accountant', 'Peon', 'Clerk', 'Librarian'];
 
   const [form, setForm] = useState(() => hydrateFromExisting(db, entityType, editingRecord, availableTeacherRoles, availableOfficeRoles));
-  const [customInputs, setCustomInputs] = useState({ staffCategories: '', appointmentTypes: '', departments: '', designations: '', userTypes: '', teacherRole: '' });
-  const [showCustom, setShowCustom] = useState({});
+  const [customRoleInput, setCustomRoleInput] = useState('');
   const [issuedBanner, setIssuedBanner] = useState(null);
 
   useEffect(() => {
@@ -168,49 +175,29 @@ export function EmployeeDetailsForm({ entityType, editingRecord, onSaved, onCanc
     if (!silent) showToast('Generated ID Number, Code, College Email & Default Password from details!');
   };
 
-  const addCustomServiceOption = (listKey, formField) => {
-    const val = (customInputs[listKey] || '').trim();
-    if (!val) return;
-    if (listKey === 'departments') {
-      const code = val.toUpperCase();
-      if (!db.departments.some((d) => d.code.toUpperCase() === code)) {
-        updateDb((prev) => ({
-          ...prev,
-          departments: [...prev.departments, { id: `DEPT-${Date.now().toString().slice(-4)}`, code, name: val }],
-        }), `Added custom ${terms.deptLabel} "${code}"`);
-      }
-      setForm((p) => ({ ...p, dept: code }));
-    } else {
-      const currentList = serviceOpts[listKey] || [];
-      if (!currentList.some((item) => item.toLowerCase() === val.toLowerCase())) {
-        updateDb((prev) => ({
-          ...prev,
-          masterSettings: {
-            ...prev.masterSettings,
-            serviceOptions: {
-              ...getServiceOptions(prev),
-              [listKey]: [...currentList, val],
-            },
-          },
-        }), `Added custom option "${val}"`);
-      }
-      setForm((p) => ({ ...p, [formField]: val }));
-    }
-    setCustomInputs((p) => ({ ...p, [listKey]: '' }));
-    setShowCustom((p) => ({ ...p, [listKey]: false }));
-  };
-
-  const addCustomTeacherRoleInline = () => {
-    const clean = (customInputs.teacherRole || '').trim();
+  const addCustomRoleInline = () => {
+    const clean = customRoleInput.trim();
     if (!clean) return;
-    if (!availableTeacherRoles.some((r) => r.toLowerCase() === clean.toLowerCase())) {
-      updateDb((prev) => ({
-        ...prev,
-        teacherRoles: [
-          ...(prev.teacherRoles || []),
-          { id: `TROLE-${Date.now().toString().slice(-4)}`, name: clean, description: 'Custom Teacher Role', modules: ['fac_subjects', 'fac_qa', 'fac_replace', 'fac_projects'] },
-        ],
-      }), `Created custom Teacher Role "${clean}"`);
+    if (entityType === 'teacher') {
+      if (!availableTeacherRoles.some((r) => r.toLowerCase() === clean.toLowerCase())) {
+        updateDb((prev) => ({
+          ...prev,
+          teacherRoles: [
+            ...(prev.teacherRoles || []),
+            { id: `TROLE-${Date.now().toString().slice(-4)}`, name: clean, description: 'Custom Teacher Role', modules: ['fac_subjects', 'fac_qa', 'fac_replace', 'fac_projects'] },
+          ],
+        }), `Created custom Teacher Role "${clean}"`);
+      }
+    } else if (entityType === 'office') {
+      if (!availableOfficeRoles.some((r) => r.toLowerCase() === clean.toLowerCase())) {
+        updateDb((prev) => ({
+          ...prev,
+          officeRoles: [
+            ...(prev.officeRoles || []),
+            { id: `ROLE-${Date.now().toString().slice(-4)}`, name: clean, description: 'Custom Office Role', modules: ['admissions'] },
+          ],
+        }), `Created custom Office Role "${clean}"`);
+      }
     }
     setForm((p) => ({
       ...p,
@@ -218,7 +205,22 @@ export function EmployeeDetailsForm({ entityType, editingRecord, onSaved, onCanc
       designation: p.designation || clean,
       userType: p.userType || clean,
     }));
-    setCustomInputs((p) => ({ ...p, teacherRole: '' }));
+    setCustomRoleInput('');
+  };
+
+  const removePortalRoleOption = (roleName) => {
+    if (entityType === 'teacher') {
+      updateDb((prev) => ({
+        ...prev,
+        teacherRoles: (prev.teacherRoles || []).filter((r) => r.name !== roleName),
+      }), `Removed Teacher Role "${roleName}"`);
+    } else if (entityType === 'office') {
+      updateDb((prev) => ({
+        ...prev,
+        officeRoles: (prev.officeRoles || []).filter((r) => r.name !== roleName),
+      }), `Removed Office Role "${roleName}"`);
+    }
+    setForm((p) => ({ ...p, roles: (p.roles || []).filter((r) => r !== roleName) }));
   };
 
   const togglePortalRole = (roleName) => {
@@ -245,7 +247,6 @@ export function EmployeeDetailsForm({ entityType, editingRecord, onSaved, onCanc
       return;
     }
 
-    // Auto-fill any blank generated fields from the user's entered details
     const gen = generateMemberCredentials(db, entityType, form);
     const finalIdNumber = (form.idNumber || gen.idNumber).trim().toUpperCase();
     const finalCode = (form.memberCode || gen.memberCode).trim().toUpperCase();
@@ -262,7 +263,6 @@ export function EmployeeDetailsForm({ entityType, editingRecord, onSaved, onCanc
       ? (entityType === 'student' ? editingRecord.usn : editingRecord.id)
       : finalIdNumber;
 
-    // Duplicate email check
     const emailConflict = db.users.some(
       (u) => u.email.toLowerCase() === finalEmail && !(u.refId === currentRefId && u.portal === portalKey)
     );
@@ -278,6 +278,7 @@ export function EmployeeDetailsForm({ entityType, editingRecord, onSaved, onCanc
 
     const payload = {
       ...form,
+      title: (form.title || '').trim(),
       name: fullName,
       firstName: form.firstName.trim(),
       middleName: form.middleName.trim(),
@@ -298,7 +299,7 @@ export function EmployeeDetailsForm({ entityType, editingRecord, onSaved, onCanc
     onSaved(payload);
 
     setIssuedBanner({
-      name: fullName,
+      name: buildTitledName(payload),
       entityLabel,
       idNumber: finalIdNumber,
       memberCode: finalCode,
@@ -325,50 +326,6 @@ export function EmployeeDetailsForm({ entityType, editingRecord, onSaved, onCanc
     await navigator.clipboard.writeText(text);
     showToast('Copied ID, Code, College Email & Default Password!');
   };
-
-  const renderCustomizableSelect = ({ label, listKey, formField, options, required = false }) => (
-    <div className="field">
-      <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
-        <label>{label}{required ? ' *' : ''}</label>
-        <button
-          type="button"
-          className="btn btn-sm btn-ghost"
-          style={{ padding: '1px 6px', fontSize: 11 }}
-          onClick={() => setShowCustom((p) => ({ ...p, [listKey]: !p[listKey] }))}
-        >
-          + Custom
-        </button>
-      </div>
-      <select
-        className="select"
-        value={form[formField] || ''}
-        onChange={(e) => setForm({ ...form, [formField]: e.target.value })}
-        required={required}
-      >
-        <option value="">Select {label}...</option>
-        {options.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
-        {form[formField] && !options.includes(form[formField]) && (
-          <option value={form[formField]}>{form[formField]}</option>
-        )}
-      </select>
-      {showCustom[listKey] && (
-        <div className="row" style={{ flexWrap: 'nowrap', marginTop: 4 }}>
-          <input
-            className="input"
-            style={{ padding: '5px 8px', fontSize: 12 }}
-            placeholder={`New ${label}...`}
-            value={customInputs[listKey] || ''}
-            onChange={(e) => setCustomInputs((p) => ({ ...p, [listKey]: e.target.value }))}
-          />
-          <button type="button" className="btn btn-sm btn-primary" onClick={() => addCustomServiceOption(listKey, formField)}>
-            Add
-          </button>
-        </div>
-      )}
-    </div>
-  );
-
-  const deptOptions = db.departments.map((d) => d.code);
 
   return (
     <div className="stack">
@@ -399,7 +356,7 @@ export function EmployeeDetailsForm({ entityType, editingRecord, onSaved, onCanc
             <div className="card-title">
               {editingRecord ? `Edit ${entityLabel} — Complete 4-Section Employee Record` : `Add New ${entityLabel} — 4-Section Employee Details`}
             </div>
-            <div className="card-sub">Fill Personal, Service, Bank, and Pay Scale details to generate ID Number, Code, College Email, and Default Password.</div>
+            <div className="card-sub">Fill Personal, Service, Bank, and Pay Scale details to generate ID Number, Code, College Email, and Default Password. Every selection includes Customize &amp; Remove buttons.</div>
           </div>
           {editingRecord && (
             <button type="button" className="btn btn-sm" onClick={onCancelEdit}>Cancel Edit</button>
@@ -413,28 +370,41 @@ export function EmployeeDetailsForm({ entityType, editingRecord, onSaved, onCanc
               <span className="emp-section-num">1</span>
               <span className="card-title">Personal Details</span>
             </div>
-            <span className="card-sub">Identity, Contact, Qualification, RFID / Biometric &amp; Aadhaar</span>
+            <span className="card-sub">Title, Identity, Contact, Qualification, RFID / Biometric &amp; Aadhaar</span>
           </div>
           <div className="grid-3">
+            <MasterSelect
+              optionKey="teacherTitles"
+              label={entityType === 'teacher' ? 'Teacher Title' : 'Title'}
+              value={form.title}
+              onChange={(val) => setForm({ ...form, title: val })}
+              required={entityType === 'teacher'}
+            />
             <div className="field"><label>First Name *</label><input className="input" value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} required /></div>
             <div className="field"><label>Middle Name</label><input className="input" value={form.middleName} onChange={(e) => setForm({ ...form, middleName: e.target.value })} /></div>
             <div className="field"><label>Last Name *</label><input className="input" value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} required /></div>
             <div className="field"><label>Phone Number *</label><input className="input" placeholder="+91 ..." value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} required /></div>
             <div className="field"><label>Personal Email</label><input type="email" className="input" placeholder="personal@email.com" value={form.personalEmail} onChange={(e) => setForm({ ...form, personalEmail: e.target.value })} /></div>
-            <div className="field"><label>Blood Group</label><input className="input" placeholder="e.g. O+, B+, AB-" value={form.bloodGroup} onChange={(e) => setForm({ ...form, bloodGroup: e.target.value })} /></div>
+            <MasterSelect
+              optionKey="bloodGroups"
+              label="Blood Group"
+              value={form.bloodGroup}
+              onChange={(val) => setForm({ ...form, bloodGroup: val })}
+            />
             <div className="field"><label>Date of Birth</label><input type="date" className="input" value={form.dob} onChange={(e) => setForm({ ...form, dob: e.target.value })} /></div>
-            <div className="field">
-              <label>Gender</label>
-              <select className="select" value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value })}>
-                <option>Male</option><option>Female</option><option>Other</option>
-              </select>
-            </div>
+            <MasterSelect
+              optionKey="genders"
+              label="Gender"
+              value={form.gender}
+              onChange={(val) => setForm({ ...form, gender: val })}
+              allowEmpty={false}
+            />
             <div className="field"><label>Qualification</label><input className="input" placeholder="e.g. M.Tech / Ph.D / B.Com / 12th" value={form.qualification} onChange={(e) => setForm({ ...form, qualification: e.target.value })} /></div>
             <div className="field"><label>Experience</label><input className="input" placeholder="e.g. 5 Years / Fresher" value={form.experience} onChange={(e) => setForm({ ...form, experience: e.target.value })} /></div>
             <div className="field"><label>Specification / Specialization</label><input className="input" placeholder="e.g. AI & ML / Cardiology / Accounts" value={form.specification} onChange={(e) => setForm({ ...form, specification: e.target.value })} /></div>
             <div className="field"><label>RFID / Biometric Number</label><input className="input" placeholder="e.g. BIO-1042 / RFID-8821" value={form.rfidBiometricNo} onChange={(e) => setForm({ ...form, rfidBiometricNo: e.target.value })} /></div>
             <div className="field"><label>Aadhaar Number</label><input className="input" placeholder="XXXX-XXXX-XXXX" value={form.aadharNo} onChange={(e) => setForm({ ...form, aadharNo: e.target.value })} /></div>
-            <div className="field" style={{ gridColumn: 'span 2' }}><label>Residential Address</label><input className="input" placeholder="Full residential address" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></div>
+            <div className="field" style={{ gridColumn: 'span 3' }}><label>Residential Address</label><input className="input" placeholder="Full residential address" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></div>
           </div>
 
           <div className="row" style={{ marginTop: 10 }}>
@@ -442,87 +412,79 @@ export function EmployeeDetailsForm({ entityType, editingRecord, onSaved, onCanc
             {(form.documents || []).map((d) => (
               <span key={d.id} className="badge badge-info">
                 {d.name}
-                <button type="button" style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', marginLeft: 4 }} onClick={() => setForm((p) => ({ ...p, documents: p.documents.filter((x) => x.id !== d.id) }))}>×</button>
+                <button type="button" className="chip-x-btn" onClick={() => setForm((p) => ({ ...p, documents: p.documents.filter((x) => x.id !== d.id) }))}>×</button>
               </span>
             ))}
           </div>
         </div>
 
-        {/* SECTION 2: SERVICE DETAILS (ALL CUSTOMIZABLE) */}
+        {/* SECTION 2: SERVICE DETAILS (ALL CUSTOMIZABLE WITH CUSTOMIZE & REMOVE) */}
         <div className="emp-section">
           <div className="emp-section-head">
             <div className="row">
               <span className="emp-section-num">2</span>
               <span className="card-title">Service Details (All Customizable)</span>
             </div>
-            <span className="card-sub">Click "+ Custom" on any field to add your institution's own options</span>
+            <span className="card-sub">Use Customize to add options or Remove to delete options on any selection</span>
           </div>
           <div className="grid-3">
-            {renderCustomizableSelect({ label: 'Staff Category', listKey: 'staffCategories', formField: 'staffCategory', options: serviceOpts.staffCategories, required: true })}
-            {renderCustomizableSelect({ label: 'Appointment Type', listKey: 'appointmentTypes', formField: 'appointmentType', options: serviceOpts.appointmentTypes, required: true })}
-            {renderCustomizableSelect({ label: terms.deptLabel, listKey: 'departments', formField: 'dept', options: deptOptions, required: true })}
-            {renderCustomizableSelect({ label: 'Designation', listKey: 'designations', formField: 'designation', options: serviceOpts.designations, required: true })}
-            {renderCustomizableSelect({ label: 'User Type', listKey: 'userTypes', formField: 'userType', options: serviceOpts.userTypes, required: true })}
+            <MasterSelect optionKey="staffCategories" label="Staff Category" value={form.staffCategory} onChange={(val) => setForm({ ...form, staffCategory: val })} required />
+            <MasterSelect optionKey="appointmentTypes" label="Appointment Type" value={form.appointmentType} onChange={(val) => setForm({ ...form, appointmentType: val })} required />
+            <MasterSelect optionKey="departments" label={terms.deptLabel} value={form.dept} onChange={(val) => setForm({ ...form, dept: val })} required />
+            <MasterSelect optionKey="designations" label="Designation" value={form.designation} onChange={(val) => setForm({ ...form, designation: val })} required />
+            <MasterSelect optionKey="userTypes" label="User Type" value={form.userType} onChange={(val) => setForm({ ...form, userType: val })} required />
 
             {entityType === 'office' && (
               <div className="field"><label>Office Desk / Duty Notes</label><input className="input" placeholder="e.g. Accounts Counter / Block A" value={form.dutyNotes} onChange={(e) => setForm({ ...form, dutyNotes: e.target.value })} /></div>
-            )}
-
-            {entityType === 'student' && (
-              <>
-                <div className="field">
-                  <label>{terms.termLabel} *</label>
-                  <select className="select" value={form.semester} onChange={(e) => setForm({ ...form, semester: e.target.value })}>
-                    {db.masterSettings.semesters.map((s) => <option key={s}>{s}</option>)}
-                  </select>
-                </div>
-                <div className="field">
-                  <label>Admission Quota</label>
-                  <select className="select" value={form.admissionQuota} onChange={(e) => setForm({ ...form, admissionQuota: e.target.value })}>
-                    <option>Govt</option><option>Management</option><option>NRI</option><option>Scholarship</option>
-                  </select>
-                </div>
-                <div className="field"><label>Parent / Guardian Name</label><input className="input" value={form.parentName} onChange={(e) => setForm({ ...form, parentName: e.target.value })} /></div>
-                <div className="field"><label>Parent Phone</label><input className="input" value={form.parentPhone} onChange={(e) => setForm({ ...form, parentPhone: e.target.value })} /></div>
-                <div className="field"><label>Annual Tuition Fee (₹)</label><input type="number" className="input" value={form.feeTotal} onChange={(e) => setForm({ ...form, feeTotal: e.target.value })} /></div>
-                <div className="field"><label>Fee Paid (₹)</label><input type="number" className="input" value={form.feePaid} onChange={(e) => setForm({ ...form, feePaid: e.target.value })} /></div>
-                <div className="field"><label>Scholarship</label><input className="input" value={form.scholarship} onChange={(e) => setForm({ ...form, scholarship: e.target.value })} /></div>
-              </>
             )}
           </div>
 
           {entityType === 'teacher' && (
             <div className="field" style={{ marginTop: 12 }}>
-              <label>Teachers Portal Role Access (Select One or Multiple, or Add Custom Role):</label>
+              <label>Teachers Portal Role Access (Select One or Multiple, Customize or Remove Roles):</label>
               <div className="row">
                 {availableTeacherRoles.map((rn) => {
                   const active = (form.roles || []).includes(rn);
                   return (
-                    <button key={rn} type="button" className={`btn btn-sm ${active ? 'btn-primary' : ''}`} onClick={() => togglePortalRole(rn)}>
-                      {active ? '✓ ' : '+ '}{rn}
-                    </button>
+                    <span key={rn} className="row" style={{ gap: 2, flexWrap: 'nowrap' }}>
+                      <button type="button" className={`btn btn-sm ${active ? 'btn-primary' : ''}`} onClick={() => togglePortalRole(rn)}>
+                        {active ? '✓ ' : '+ '}{rn}
+                      </button>
+                      <button type="button" className="btn btn-xs btn-danger" title={`Remove role ${rn}`} onClick={() => removePortalRoleOption(rn)}>
+                        <Trash2 size={11} />
+                      </button>
+                    </span>
                   );
                 })}
               </div>
               <div className="row" style={{ marginTop: 6 }}>
-                <input className="input" style={{ maxWidth: 260 }} placeholder="Add custom Teacher Portal role..." value={customInputs.teacherRole || ''} onChange={(e) => setCustomInputs((p) => ({ ...p, teacherRole: e.target.value }))} />
-                <button type="button" className="btn btn-sm" onClick={addCustomTeacherRoleInline}><Plus size={13} /> Add Role</button>
+                <input className="input" style={{ maxWidth: 260 }} placeholder="Customize: add Teacher Portal role..." value={customRoleInput} onChange={(e) => setCustomRoleInput(e.target.value)} />
+                <button type="button" className="btn btn-sm btn-primary" onClick={addCustomRoleInline}><Plus size={13} /> Customize Add Role</button>
               </div>
             </div>
           )}
 
           {entityType === 'office' && (
             <div className="field" style={{ marginTop: 12 }}>
-              <label>College Office Portal Role Access (Select One or Multiple — e.g. Accountant + Peon):</label>
+              <label>College Office Portal Role Access (Select One or Multiple — Customize or Remove Roles):</label>
               <div className="row">
                 {availableOfficeRoles.map((rn) => {
                   const active = (form.roles || []).includes(rn);
                   return (
-                    <button key={rn} type="button" className={`btn btn-sm ${active ? 'btn-primary' : ''}`} onClick={() => togglePortalRole(rn)}>
-                      {active ? '✓ ' : '+ '}{rn}
-                    </button>
+                    <span key={rn} className="row" style={{ gap: 2, flexWrap: 'nowrap' }}>
+                      <button type="button" className={`btn btn-sm ${active ? 'btn-primary' : ''}`} onClick={() => togglePortalRole(rn)}>
+                        {active ? '✓ ' : '+ '}{rn}
+                      </button>
+                      <button type="button" className="btn btn-xs btn-danger" title={`Remove role ${rn}`} onClick={() => removePortalRoleOption(rn)}>
+                        <Trash2 size={11} />
+                      </button>
+                    </span>
                   );
                 })}
+              </div>
+              <div className="row" style={{ marginTop: 6 }}>
+                <input className="input" style={{ maxWidth: 260 }} placeholder="Customize: add Office Portal role..." value={customRoleInput} onChange={(e) => setCustomRoleInput(e.target.value)} />
+                <button type="button" className="btn btn-sm btn-primary" onClick={addCustomRoleInline}><Plus size={13} /> Customize Add Role</button>
               </div>
             </div>
           )}
@@ -560,11 +522,11 @@ export function EmployeeDetailsForm({ entityType, editingRecord, onSaved, onCanc
           <div className="grid-3" style={{ alignItems: 'end' }}>
             <div className="field">
               <label>Basic Pay (₹)</label>
-              <input type="number" min="0" className="input" placeholder={entityType === 'student' ? 'Stipend / Scholarship Basic (optional)' : 'e.g. 45000'} value={form.basicPay} onChange={(e) => setForm({ ...form, basicPay: e.target.value })} />
+              <input type="number" min="0" className="input" placeholder="e.g. 45000" value={form.basicPay} onChange={(e) => setForm({ ...form, basicPay: e.target.value })} />
             </div>
             <div className="field">
               <label>Actual Pay (₹)</label>
-              <input type="number" min="0" className="input" placeholder={entityType === 'student' ? 'Net Stipend / Aid (optional)' : 'e.g. 58500'} value={form.actualPay} onChange={(e) => setForm({ ...form, actualPay: e.target.value })} />
+              <input type="number" min="0" className="input" placeholder="e.g. 58500" value={form.actualPay} onChange={(e) => setForm({ ...form, actualPay: e.target.value })} />
             </div>
             <div className="field">
               <label>Activate &amp; Deactivate Bar (Controls Portal Login)</label>
@@ -601,7 +563,7 @@ export function EmployeeDetailsForm({ entityType, editingRecord, onSaved, onCanc
           </div>
           <div className="grid-4">
             <div className="field">
-              <label>{entityType === 'student' ? `${terms.idLabel} / ID Number` : 'Employee ID Number'}</label>
+              <label>Employee ID Number</label>
               <input className="input" placeholder="Auto-generated on save" value={form.idNumber} onChange={(e) => setForm({ ...form, idNumber: e.target.value.toUpperCase() })} disabled={Boolean(editingRecord)} />
             </div>
             <div className="field">

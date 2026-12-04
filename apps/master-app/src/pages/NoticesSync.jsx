@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Send, Trash2, Cloud, Download, Upload, RotateCcw } from 'lucide-react';
-import { useCampusStore, PageHeader, EmptyState, GitHubSyncModal, DoubleConfirmResetModal } from '@campus/shared-core';
+import { useCampusStore, PageHeader, EmptyState, GitHubSyncModal, DoubleConfirmResetModal, MasterSelect } from '@campus/shared-core';
 
 export default function NoticesSync() {
   const { db, updateDb, wipeAllData, syncMeta, ghConfig } = useCampusStore();
@@ -50,8 +50,8 @@ export default function NoticesSync() {
   return (
     <div className="stack">
       <PageHeader
-        title="Global Circulars & GitHub Cloud Sync"
-        subtitle="Publish campus-wide announcements and manage live GitHub Gist synchronization & JSON backups."
+        title="Global Circulars &amp; GitHub Cloud Sync"
+        subtitle="Publish campus-wide announcements (with Customize &amp; Remove on Audience &amp; Priority) and manage live GitHub Gist synchronization."
         actions={<button className="btn btn-primary" onClick={() => setSyncOpen(true)}><Cloud size={15} /> Open GitHub Sync Modal</button>}
       />
 
@@ -61,12 +61,20 @@ export default function NoticesSync() {
           <input className="input" placeholder="Circular Title" value={notice.title} onChange={(e) => setNotice({ ...notice, title: e.target.value })} required />
           <textarea className="textarea" placeholder="Circular details..." value={notice.body} onChange={(e) => setNotice({ ...notice, body: e.target.value })} required />
           <div className="grid-2">
-            <select className="select" value={notice.audience} onChange={(e) => setNotice({ ...notice, audience: e.target.value })}>
-              <option>All Portals</option><option>College Only</option><option>Teachers Only</option><option>Students Only</option>
-            </select>
-            <select className="select" value={notice.priority} onChange={(e) => setNotice({ ...notice, priority: e.target.value })}>
-              <option>High</option><option>Medium</option><option>Normal</option>
-            </select>
+            <MasterSelect
+              optionKey="noticeAudiences"
+              label="Target Audience"
+              value={notice.audience}
+              onChange={(val) => setNotice({ ...notice, audience: val })}
+              allowEmpty={false}
+            />
+            <MasterSelect
+              optionKey="noticePriorities"
+              label="Priority"
+              value={notice.priority}
+              onChange={(val) => setNotice({ ...notice, priority: val })}
+              allowEmpty={false}
+            />
           </div>
           <button className="btn btn-primary" type="submit"><Send size={15} /> Publish Circular</button>
         </form>
@@ -99,8 +107,8 @@ export default function NoticesSync() {
         ) : (
           db.globalNotices.map((n) => (
             <div key={n.id} className="row" style={{ justifyContent: 'space-between', padding: 12, borderRadius: 8, background: 'var(--surface-elevated)', border: '1px solid var(--border)' }}>
-              <div><strong>{n.title}</strong><div className="card-sub">{n.body} ({n.audience} &middot; {n.date})</div></div>
-              <button className="btn btn-sm btn-danger" onClick={() => updateDb((prev) => ({ ...prev, globalNotices: prev.globalNotices.filter((x) => x.id !== n.id) }), 'Notice deleted')}><Trash2 size={14} /></button>
+              <div><strong>{n.title}</strong><div className="card-sub">{n.body} ({n.audience} &middot; {n.priority} &middot; {n.date})</div></div>
+              <button className="btn btn-sm btn-danger" onClick={() => updateDb((prev) => ({ ...prev, globalNotices: prev.globalNotices.filter((x) => x.id !== n.id) }), 'Notice deleted')}><Trash2 size={14} /> Remove</button>
             </div>
           ))
         )}
