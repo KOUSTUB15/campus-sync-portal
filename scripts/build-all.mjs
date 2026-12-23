@@ -11,6 +11,7 @@ const apps = [
   { name: 'college-app', slug: 'college' },
   { name: 'teacher-app', slug: 'teacher' },
   { name: 'student-app', slug: 'student' },
+  { name: 'worker-app', slug: 'worker' },
 ];
 
 fs.rmSync(outRoot, { recursive: true, force: true });
@@ -182,6 +183,12 @@ const landingHtml = `<!DOCTYPE html>
         <div class="desc">Semester subjects, timetable and replacements, quizzes, assignments, result entry, and project meeting attendance.</div>
         <div class="cta">Open / Install Student App &rarr;</div>
       </a>
+      <a class="card" href="./worker/">
+        <span class="num">05 &middot; Operations</span>
+        <h2>College Worker Portal</h2>
+        <div class="desc">Role- and rule-based portal controlled by Master for Hostel Wardens/Head/Managers, Requirement-Based Mess Staff, College Bus Drivers, Ambulance Drivers &amp; Campus Workers.</div>
+        <div class="cta">Open / Install Worker App &rarr;</div>
+      </a>
     </div>
   </main>
   <footer>Campus Academic Management System</footer>
@@ -203,4 +210,4 @@ const landingHtml = `<!DOCTYPE html>
 fs.writeFileSync(path.join(outRoot, 'index.html'), landingHtml);
 fs.writeFileSync(path.join(outRoot, '404.html'), landingHtml);
 fs.writeFileSync(path.join(outRoot, '.nojekyll'), '');
-console.log('\nAll 4 Android-installable v11 apps built cleanly into ./dist-pages !');
+console.log('\nAll 5 Android-installable v12 apps built cleanly into ./dist-pages !');

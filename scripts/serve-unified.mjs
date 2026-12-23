@@ -22,7 +22,7 @@ const server = http.createServer((req, res) => {
   }
   if (!fs.existsSync(filePath)) {
     const seg = urlPath.split('/').filter(Boolean)[0];
-    filePath = ['master', 'college', 'teacher', 'student'].includes(seg)
+    filePath = ['master', 'college', 'teacher', 'student', 'worker'].includes(seg)
       ? path.join(DIST, seg, 'index.html')
       : path.join(DIST, 'index.html');
   }
@@ -32,5 +32,5 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`\nUnified 4-App Campus Portal v2 running at: http://localhost:${PORT}`);
+  console.log(`\nUnified 5-App Campus Portal v2 running at: http://localhost:${PORT}`);
 });

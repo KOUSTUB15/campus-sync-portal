@@ -136,6 +136,117 @@ export const DEFAULT_TEACHER_ROLE_TEMPLATES = [
   },
 ];
 
+
+
+export const COLLEGE_WORKER_MODULES = [
+  { id: 'worker_hostel', label: 'Hostel Desk — Residents, Rooms & Outpass', desc: 'Manage hostel-allotted students/staff, room assignments, roll calls, outpasses & hostel rules' },
+  { id: 'worker_mess', label: 'Mess Desk — Requirement-Based Meal Ops', desc: 'Live meal headcount from allotted members, opt-outs/special diet requests, daily menu & ration indents' },
+  { id: 'worker_bus', label: 'College Bus Desk — Routes, Passengers & Trips', desc: 'View bus-allotted students/staff by route & stop, trip logs, safety checks & driver rules' },
+  { id: 'worker_ambulance', label: 'Ambulance Desk — Emergency Dispatch & Readiness', desc: '24x7 ambulance readiness checklist, emergency patient transport logs & ambulance rules' },
+  { id: 'worker_tasks', label: 'Campus Duties, Security & Support Tasks', desc: 'View and complete tasks assigned by Master Portal along with general worker rules' },
+];
+
+export const DEFAULT_COLLEGE_WORKER_ROLE_TEMPLATES = [
+  {
+    name: 'Hostel Head',
+    description: 'Chief Hostel Administrator overseeing all hostel blocks, wardens, residents & hostel-mess coordination',
+    modules: ['worker_hostel', 'worker_mess', 'worker_tasks'],
+  },
+  {
+    name: 'Hostel Manager',
+    description: 'Manages hostel rooms, maintenance, resident allotments, attendance & visitor/outpass registers',
+    modules: ['worker_hostel', 'worker_tasks'],
+  },
+  {
+    name: 'Hostel Warden',
+    description: 'Supervises assigned hostel block residents, daily roll calls, discipline & outpasses',
+    modules: ['worker_hostel', 'worker_tasks'],
+  },
+  {
+    name: 'Mess Manager',
+    description: 'Manages requirement-based meal planning, headcount tracking, menus & ration indents',
+    modules: ['worker_mess', 'worker_tasks'],
+  },
+  {
+    name: 'Mess Staff / Cook',
+    description: 'Kitchen & dining operations based on daily meal requirements and dietary preferences',
+    modules: ['worker_mess'],
+  },
+  {
+    name: 'College Bus Driver',
+    description: 'Operates assigned college bus route, verifies student bus passes & logs daily trips',
+    modules: ['worker_bus', 'worker_tasks'],
+  },
+  {
+    name: 'Ambulance Driver',
+    description: 'Emergency medical transport, vehicle readiness & hospital dispatch logs',
+    modules: ['worker_ambulance', 'worker_tasks'],
+  },
+  {
+    name: 'Campus Security / Support Worker',
+    description: 'General campus security, maintenance & support duties allotted by Master Portal',
+    modules: ['worker_tasks'],
+  },
+];
+
+export const DEFAULT_FACILITY_OPTIONS = {
+  hostelBlocks: ['Boys Hostel — Block A', 'Boys Hostel — Block B', 'Girls Hostel — Block A', 'Girls Hostel — Block B', 'PG / Senior Hostel'],
+  hostelRoomTypes: ['Single Room', 'Double Sharing', 'Triple Sharing', 'Four Sharing / Dormitory'],
+  messUnits: ['Main Campus Mess', 'Boys Hostel Mess', 'Girls Hostel Mess', 'Staff & Guest Mess'],
+  messPlans: ['Full Meal Plan (All Meals)', 'Breakfast & Dinner Only', 'Lunch Only', 'Custom Requirement Plan'],
+  mealPreferences: ['Pure Veg', 'Veg + Egg', 'Non-Veg', 'Jain / Sattvic', 'Medical / Special Diet'],
+  mealSlots: ['Breakfast (07:30 - 09:00)', 'Lunch (12:30 - 02:00)', 'Evening Snacks (04:30 - 05:30)', 'Dinner (07:30 - 09:00)'],
+  busRoutes: ['Route 1 — City Center', 'Route 2 — Railway Station', 'Route 3 — Central Bus Stand', 'Route 4 — Highway Bypass'],
+  busVehicles: ['BUS-01', 'BUS-02', 'BUS-03', 'BUS-04'],
+  busStops: ['Campus Main Gate', 'Central Circle', 'Railway Junction', 'Market Square', 'Bypass Crossing'],
+  ambulanceVehicles: ['AMB-01 (Basic Life Support)', 'AMB-02 (Advanced Life Support)'],
+  workerShifts: ['Morning Shift', 'Evening Shift', 'Night Shift', 'Full Day / Rotational', '24x7 On-Call'],
+  ruleDomains: ['Hostel Rules', 'Mess Rules', 'College Bus Driver Rules', 'Ambulance Driver Rules', 'General Worker Rules'],
+};
+
+export const DEFAULT_RULE_TEMPLATES = [
+  {
+    domain: 'Hostel Rules',
+    title: 'Night Roll Call & Entry Curfew',
+    applicableRoles: ['Hostel Head', 'Hostel Manager', 'Hostel Warden'],
+    priority: 'Mandatory',
+    description: 'Wardens must record resident attendance every evening and approve all outpasses before students leave the hostel premises.',
+    isActive: true,
+  },
+  {
+    domain: 'Mess Rules',
+    title: 'Requirement-Based Meal Preparation',
+    applicableRoles: ['Mess Manager', 'Mess Staff / Cook', 'Hostel Head'],
+    priority: 'Mandatory',
+    description: 'Meal quantities must be prepared strictly according to active allotted headcount minus approved opt-outs plus special dietary requests to eliminate food waste.',
+    isActive: true,
+  },
+  {
+    domain: 'College Bus Driver Rules',
+    title: 'Route Adherence, Speed Limit & Pass Check',
+    applicableRoles: ['College Bus Driver'],
+    priority: 'Mandatory',
+    description: 'Drivers must follow the Master-allotted route and timings, verify student/staff bus passes, complete pre-trip safety checks, and log every trip.',
+    isActive: true,
+  },
+  {
+    domain: 'Ambulance Driver Rules',
+    title: '24x7 Emergency Readiness & Dispatch Logging',
+    applicableRoles: ['Ambulance Driver'],
+    priority: 'Mandatory',
+    description: 'Ambulance fuel, oxygen cylinder, stretcher, and first-aid kit must be verified every shift; every emergency call must be dispatched immediately and logged.',
+    isActive: true,
+  },
+  {
+    domain: 'General Worker Rules',
+    title: 'Duty Shift Handover & ID Compliance',
+    applicableRoles: ['Hostel Head', 'Hostel Manager', 'Hostel Warden', 'Mess Manager', 'Mess Staff / Cook', 'College Bus Driver', 'Ambulance Driver', 'Campus Security / Support Worker'],
+    priority: 'Standard',
+    description: 'All college workers must carry institutional ID, sign shift handovers, and report incidents immediately to Master Administration.',
+    isActive: true,
+  },
+];
+
 export const DEFAULT_SERVICE_OPTIONS = {
   staffCategories: [
     'Teaching Staff',
@@ -143,6 +254,9 @@ export const DEFAULT_SERVICE_OPTIONS = {
     'Administrative Staff',
     'Support Staff',
     'Technical / Lab Staff',
+    'Hostel & Mess Staff',
+    'Transport & Driver Staff',
+    'Campus Operations / Worker',
     'Clinical Staff',
     'Student / Learner',
   ],
@@ -170,6 +284,14 @@ export const DEFAULT_SERVICE_OPTIONS = {
     'Clerk',
     'Librarian',
     'Peon',
+    'Hostel Head',
+    'Hostel Manager',
+    'Hostel Warden',
+    'Mess Manager',
+    'Mess Staff / Cook',
+    'College Bus Driver',
+    'Ambulance Driver',
+    'Campus Security',
     'Student',
     'Research Scholar',
     'Intern',
@@ -182,9 +304,15 @@ export const DEFAULT_SERVICE_OPTIONS = {
     'Peon',
     'Clerk',
     'Librarian',
+    'College Worker',
+    'Hostel Warden',
+    'Mess Manager',
+    'Bus Driver',
+    'Ambulance Driver',
     'Student',
   ],
 };
+
 
 export const DEFAULT_ADMISSION_OPTIONS = {
   admissionQuotas: ['Govt / CET / NEET', 'Management', 'NRI', 'Scholarship', 'Sports / Defense', 'General Merit'],
@@ -194,84 +322,8 @@ export const DEFAULT_ADMISSION_OPTIONS = {
   careerGoals: ['Higher Studies (M.Tech / MD / MS / MBA)', 'Software / Core Industry Placement', 'Clinical Practice / Hospital Residency', 'Civil Services / Govt Sector', 'Entrepreneurship / Startup', 'Research & Academia', 'Other'],
 };
 
-export const DEFAULT_CUSTOM_SELECT_OPTIONS = {
-  teacherTitles: ['Dr.', 'Prof.', 'Assoc. Prof.', 'Asst. Prof.', 'Mr.', 'Ms.', 'Mrs.', 'Er.'],
-  studentTitles: ['MR.', 'MS.', 'MRS.', 'DR.'],
-  genders: ['Male', 'Female', 'Other'],
-  studentGenders: ['MALE', 'FEMALE', 'OTHER'],
-  maritalStatuses: ['Single', 'Married', 'Other'],
-  bloodGroups: ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'],
-  occupations: ['Student', 'Intern / Resident', 'Working Professional', 'Research Scholar', 'Other'],
-  scholarOptions: ['No', 'Yes'],
-  admissionYears: ['1st Year', '2nd Year', '3rd Year', '4th Year', '5th Year'],
-  academicYears: ['2024-2025', '2025-2026', '2026-2027', '2027-2028', '2028-2029'],
-  documentTypes: [
-    '10th / SSLC Marks Card',
-    '12th / PUC / Diploma Marks Card',
-    'Transfer Certificate (TC)',
-    'Migration / Study Certificate',
-    'Aadhaar Card Copy',
-    'Entrance Rank Card (CET / NEET / COMEDK / CLAT)',
-    'Caste / Income Certificate',
-    'Other Admission Document',
-  ],
-  paymentModes: ['UPI', 'Bank Transfer / NEFT', 'RTGS / IMPS', 'DD / Cheque', 'Cash', 'Card', 'Scholarship Adjustment'],
-  feeHeads: [
-    'Tuition Fee',
-    'Admission Fee',
-    'Laboratory / Practical Fee',
-    'Library Fee',
-    'Examination Fee',
-    'Development Fee',
-    'Hostel Fee',
-    'Transport Fee',
-    'Sports & Cultural Fee',
-    'Miscellaneous Fee',
-  ],
-  salaryHeads: [
-    'Monthly Salary',
-    'Festival Bonus',
-    'Arrears',
-    'Overtime / Extra Classes',
-    'Exam Duty Honorarium',
-    'Research Incentive',
-    'Reimbursement',
-  ],
-  salaryStatuses: ['Paid', 'Pending', 'Processed', 'On Hold'],
-  financeTypes: ['Fee Receipt', 'Salary', 'Scholarship', 'Expense', 'Grant / Other Income', 'Fee Refund', 'Vendor Payment'],
-  expenseCategories: [
-    'Salaries & Wages',
-    'Electricity & Water',
-    'Lab & Practical Equipment',
-    'Library Books & Journals',
-    'Campus Maintenance',
-    'IT & Internet',
-    'Events & Seminars',
-    'Stationery & Printing',
-    'Transport & Fuel',
-    'Audit, Legal & Affiliation',
-    'Scholarships & Aid',
-    'Other',
-  ],
-  libraryCategories: ['Textbook', 'Reference', 'E-Journal', 'Competitive Exam', 'Research Thesis', 'Magazine / Periodical'],
-  noticeAudiences: ['All Portals', 'College Only', 'Teachers Only', 'Students Only'],
-  noticePriorities: ['High', 'Medium', 'Normal'],
-  subjectTypes: ['Theory', 'Lab', 'Practical', 'Theory + Lab', 'Elective', 'Project / Seminar'],
-  batchTypes: ['Class', 'Practical'],
-  calendarCategories: ['Academic', 'Exam', 'Holiday', 'Meeting', 'Event', 'Admission'],
-  certificateTypes: [
-    'Bonafide Certificate',
-    'Study Certificate',
-    'Transfer Certificate (TC)',
-    'Conduct Certificate',
-    'NOC',
-    'Provisional Degree',
-    'Fee Clearance Certificate',
-  ],
-};
-
 export const EMPTY_DB = {
-  version: '11.0.0',
+  version: '12.0.0',
   initialized: false,
   masterSettings: {
     institutionName: '',
@@ -293,8 +345,7 @@ export const EMPTY_DB = {
     maxMarks: 100,
     serviceOptions: { ...DEFAULT_SERVICE_OPTIONS },
     admissionOptions: { ...DEFAULT_ADMISSION_OPTIONS },
-    customSelectOptions: { ...DEFAULT_CUSTOM_SELECT_OPTIONS },
-    admissionCycles: [],
+    facilityOptions: { ...DEFAULT_FACILITY_OPTIONS },
     masterProfile: {
       dob: '',
       gender: '',
@@ -307,7 +358,9 @@ export const EMPTY_DB = {
   departments: [],
   officeRoles: [],
   teacherRoles: [],
+  workerRoles: [],
   officeWorkers: [],
+  collegeWorkers: [],
   teachers: [],
   students: [],
   batches: [],
@@ -339,10 +392,15 @@ export const EMPTY_DB = {
   startups: [],
   researchPapers: [],
   financeRecords: [],
-  feeStructures: [],
-  payrollRecords: [],
-  savedReportFilters: [],
   officeTasks: [],
+  facilityRules: [],
+  hostelLogs: [],
+  messMenuPlans: [],
+  messRequirements: [],
+  messRationRequests: [],
+  busTripLogs: [],
+  ambulanceLogs: [],
+  workerTasks: [],
   otpLogs: [],
 };
 
@@ -434,6 +492,7 @@ export function getTeacherEffectiveModules(db, teacher) {
       fallback.modules.forEach((m) => moduleSet.add(m));
       return;
     }
+    // Any brand-new free-text custom teacher role defaults to Faculty teaching modules until customized in Master
     ['fac_subjects', 'fac_qa', 'fac_replace', 'fac_projects'].forEach((m) => moduleSet.add(m));
   });
 
@@ -458,43 +517,17 @@ export function isReplacementActive(rep) {
 export function getServiceOptions(db) {
   const saved = db?.masterSettings?.serviceOptions || {};
   return {
-    staffCategories: Array.isArray(saved.staffCategories) ? saved.staffCategories : DEFAULT_SERVICE_OPTIONS.staffCategories,
-    appointmentTypes: Array.isArray(saved.appointmentTypes) ? saved.appointmentTypes : DEFAULT_SERVICE_OPTIONS.appointmentTypes,
-    designations: Array.isArray(saved.designations) ? saved.designations : DEFAULT_SERVICE_OPTIONS.designations,
-    userTypes: Array.isArray(saved.userTypes) ? saved.userTypes : DEFAULT_SERVICE_OPTIONS.userTypes,
+    staffCategories: Array.isArray(saved.staffCategories) && saved.staffCategories.length ? saved.staffCategories : DEFAULT_SERVICE_OPTIONS.staffCategories,
+    appointmentTypes: Array.isArray(saved.appointmentTypes) && saved.appointmentTypes.length ? saved.appointmentTypes : DEFAULT_SERVICE_OPTIONS.appointmentTypes,
+    designations: Array.isArray(saved.designations) && saved.designations.length ? saved.designations : DEFAULT_SERVICE_OPTIONS.designations,
+    userTypes: Array.isArray(saved.userTypes) && saved.userTypes.length ? saved.userTypes : DEFAULT_SERVICE_OPTIONS.userTypes,
   };
-}
-
-export function getAdmissionOptions(db) {
-  const saved = db?.masterSettings?.admissionOptions || {};
-  return {
-    admissionQuotas: Array.isArray(saved.admissionQuotas) ? saved.admissionQuotas : DEFAULT_ADMISSION_OPTIONS.admissionQuotas,
-    admissionTypes: Array.isArray(saved.admissionTypes) ? saved.admissionTypes : DEFAULT_ADMISSION_OPTIONS.admissionTypes,
-    motherTongues: Array.isArray(saved.motherTongues) ? saved.motherTongues : DEFAULT_ADMISSION_OPTIONS.motherTongues,
-    nationalities: Array.isArray(saved.nationalities) ? saved.nationalities : DEFAULT_ADMISSION_OPTIONS.nationalities,
-    careerGoals: Array.isArray(saved.careerGoals) ? saved.careerGoals : DEFAULT_ADMISSION_OPTIONS.careerGoals,
-  };
-}
-
-export function getCustomSelectOptions(db, key) {
-  const saved = db?.masterSettings?.customSelectOptions || {};
-  if (Array.isArray(saved[key])) return saved[key];
-  if (Array.isArray(DEFAULT_CUSTOM_SELECT_OPTIONS[key])) return DEFAULT_CUSTOM_SELECT_OPTIONS[key];
-  return [];
 }
 
 export function buildFullName(record) {
   const parts = [record?.firstName, record?.middleName, record?.lastName].map((x) => (x || '').trim()).filter(Boolean);
   if (parts.length) return parts.join(' ');
   return (record?.name || '').trim();
-}
-
-export function buildTitledName(record) {
-  const full = buildFullName(record);
-  const t = (record?.title || '').trim();
-  if (!t) return full;
-  if (full.toLowerCase().startsWith(t.toLowerCase())) return full;
-  return `${t} ${full}`.trim();
 }
 
 export function generateMemberCredentials(db, entityType, draft = {}) {
@@ -507,19 +540,21 @@ export function generateMemberCredentials(db, entityType, draft = {}) {
   const yearMatch = String(db?.masterSettings?.academicYear || '2026').match(/\d{4}/);
   const year = yearMatch ? yearMatch[0] : String(new Date().getFullYear());
 
-  const deptRaw = (draft.dept || (entityType === 'office' ? 'OFF' : 'GEN')).replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  const deptRaw = (draft.dept || (entityType === 'office' ? 'OFF' : entityType === 'worker' ? 'WRK' : 'GEN')).replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
   const deptCode = deptRaw.slice(0, 4) || 'GEN';
 
-  const typePrefix = entityType === 'teacher' ? 'TCH' : entityType === 'office' ? 'OFF' : 'STU';
+  const typePrefix = entityType === 'teacher' ? 'TCH' : entityType === 'office' ? 'OFF' : entityType === 'worker' ? 'CWK' : 'STU';
   const desigRaw = (draft.designation || draft.userType || typePrefix).replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
   const desigShort = desigRaw.slice(0, 3) || typePrefix;
 
-  const list = entityType === 'teacher' ? (db?.teachers || []) : entityType === 'office' ? (db?.officeWorkers || []) : (db?.students || []);
+  const list = entityType === 'teacher' ? (db?.teachers || []) : entityType === 'office' ? (db?.officeWorkers || []) : entityType === 'worker' ? (db?.collegeWorkers || []) : (db?.students || []);
   let seqNum = list.length + 1;
 
+  // Ensure unique ID Number
   const existingIds = new Set([
     ...(db?.teachers || []).map((t) => String(t.idNumber || t.id || '').toUpperCase()),
     ...(db?.officeWorkers || []).map((w) => String(w.idNumber || w.id || '').toUpperCase()),
+    ...(db?.collegeWorkers || []).map((w) => String(w.idNumber || w.id || '').toUpperCase()),
     ...(db?.students || []).map((s) => String(s.idNumber || s.usn || '').toUpperCase()),
   ]);
 
@@ -552,6 +587,7 @@ export function generateMemberCredentials(db, entityType, draft = {}) {
     suffix += 1;
   }
 
+  // Default password derived from First Name + DOB year / last 4 digits of phone / academic year
   const firstCap = firstClean.charAt(0).toUpperCase() + firstClean.slice(1, 8);
   const phoneDigits = String(draft.phone || '').replace(/\D/g, '');
   const dobYear = draft.dob ? String(draft.dob).slice(0, 4) : '';
@@ -562,4 +598,59 @@ export function generateMemberCredentials(db, entityType, draft = {}) {
   }
 
   return { idNumber, memberCode, collegeEmail, defaultPassword };
+}
+
+export function getAdmissionOptions(db) {
+  const saved = db?.masterSettings?.admissionOptions || {};
+  return {
+    admissionQuotas: Array.isArray(saved.admissionQuotas) && saved.admissionQuotas.length ? saved.admissionQuotas : DEFAULT_ADMISSION_OPTIONS.admissionQuotas,
+    admissionTypes: Array.isArray(saved.admissionTypes) && saved.admissionTypes.length ? saved.admissionTypes : DEFAULT_ADMISSION_OPTIONS.admissionTypes,
+    motherTongues: Array.isArray(saved.motherTongues) && saved.motherTongues.length ? saved.motherTongues : DEFAULT_ADMISSION_OPTIONS.motherTongues,
+    nationalities: Array.isArray(saved.nationalities) && saved.nationalities.length ? saved.nationalities : DEFAULT_ADMISSION_OPTIONS.nationalities,
+    careerGoals: Array.isArray(saved.careerGoals) && saved.careerGoals.length ? saved.careerGoals : DEFAULT_ADMISSION_OPTIONS.careerGoals,
+  };
+}
+
+
+export function getFacilityOptions(db) {
+  const saved = db?.masterSettings?.facilityOptions || {};
+  const result = {};
+  Object.keys(DEFAULT_FACILITY_OPTIONS).forEach((key) => {
+    result[key] = Array.isArray(saved[key]) && saved[key].length ? saved[key] : DEFAULT_FACILITY_OPTIONS[key];
+  });
+  return result;
+}
+
+export function getCollegeWorkerRoleNames(db) {
+  if (Array.isArray(db?.workerRoles) && db.workerRoles.length) {
+    return db.workerRoles.map((r) => r.name);
+  }
+  return DEFAULT_COLLEGE_WORKER_ROLE_TEMPLATES.map((r) => r.name);
+}
+
+export function getCollegeWorkerEffectiveModules(db, worker) {
+  if (!worker) return [];
+  const assignedRoles = Array.isArray(worker.roles) && worker.roles.length
+    ? worker.roles
+    : worker.role
+      ? [worker.role]
+      : [];
+
+  const moduleSet = new Set(Array.isArray(worker.extraModules) ? worker.extraModules : []);
+
+  assignedRoles.forEach((roleName) => {
+    const custom = (db?.workerRoles || []).find((r) => r.name.toLowerCase() === roleName.toLowerCase());
+    if (custom && Array.isArray(custom.modules)) {
+      custom.modules.forEach((m) => moduleSet.add(m));
+      return;
+    }
+    const fallback = DEFAULT_COLLEGE_WORKER_ROLE_TEMPLATES.find((r) => r.name.toLowerCase() === roleName.toLowerCase());
+    if (fallback) {
+      fallback.modules.forEach((m) => moduleSet.add(m));
+      return;
+    }
+    moduleSet.add('worker_tasks');
+  });
+
+  return Array.from(moduleSet);
 }

@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { CheckCircle2, AlertCircle } from 'lucide-react';
-import { EMPTY_DB, EDUCATION_FIELDS, DEFAULT_OFFICE_ROLE_TEMPLATES, DEFAULT_TEACHER_ROLE_TEMPLATES } from './initialData.js';
+import { EMPTY_DB, EDUCATION_FIELDS, DEFAULT_OFFICE_ROLE_TEMPLATES, DEFAULT_TEACHER_ROLE_TEMPLATES, DEFAULT_COLLEGE_WORKER_ROLE_TEMPLATES } from './initialData.js';
 import {
   loadLocalState,
   saveLocalState,
@@ -81,7 +81,7 @@ export function StoreProvider({ portalRole, children }) {
     localStorage.setItem(THEME_KEY, theme);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      const portalColors = { master: '#0f4c81', college: '#243b53', teacher: '#1b5e54', student: '#2c5282' };
+      const portalColors = { master: '#0f4c81', college: '#243b53', teacher: '#1b5e54', student: '#2c5282', worker: '#8a4f13' };
       meta.setAttribute('content', theme === 'dark' ? '#141414' : (portalColors[portalRole] || '#0f4c81'));
     }
   }, [theme, portalRole]);
@@ -105,7 +105,7 @@ export function StoreProvider({ portalRole, children }) {
     setDb(EMPTY_DB);
     setCurrentUser(null);
     setSyncMeta({ state: 'synced', source: 'Factory Reset', lastSyncTime: new Date().toLocaleTimeString(), error: '' });
-    showToast('All 4 portals were reset by Master Portal.', 'error');
+    showToast('All 5 portals were reset by Master Portal.', 'error');
   }, [showToast]);
 
   useEffect(() => {
@@ -234,6 +234,9 @@ export function StoreProvider({ portalRole, children }) {
       teacherRoles: (prev.teacherRoles && prev.teacherRoles.length)
         ? prev.teacherRoles
         : DEFAULT_TEACHER_ROLE_TEMPLATES.map((r, i) => ({ id: `TROLE-${i + 1}`, ...r })),
+      workerRoles: (prev.workerRoles && prev.workerRoles.length)
+        ? prev.workerRoles
+        : DEFAULT_COLLEGE_WORKER_ROLE_TEMPLATES.map((r, i) => ({ id: `WROLE-${i + 1}`, ...r })),
       users: [masterUser, ...prev.users.filter((u) => u.portal !== 'master')],
     }), `Institution (${preset.label}) & Master Admin initialized!`);
     localStorage.setItem(authStorageKey, JSON.stringify(masterUser));
@@ -297,7 +300,7 @@ export function StoreProvider({ portalRole, children }) {
         setSyncMeta((s) => ({ ...s, state: 'error', error: err.message }));
       }
     }
-    showToast('All 4 portals have been reset and all data cleared. Set up a new Master Admin.');
+    showToast('All 5 portals have been reset and all data cleared. Set up a new Master Admin.');
   };
 
   const login = (email, password) => {
@@ -342,6 +345,7 @@ export function StoreProvider({ portalRole, children }) {
       teachers: prev.teachers.map((t) => (t.email.toLowerCase() === email.trim().toLowerCase() ? { ...t, password: newPassword } : t)),
       students: prev.students.map((s) => (s.email.toLowerCase() === email.trim().toLowerCase() ? { ...s, password: newPassword } : s)),
       officeWorkers: prev.officeWorkers.map((w) => (w.email.toLowerCase() === email.trim().toLowerCase() ? { ...w, password: newPassword } : w)),
+      collegeWorkers: (prev.collegeWorkers || []).map((w) => (w.email.toLowerCase() === email.trim().toLowerCase() ? { ...w, password: newPassword } : w)),
       otpLogs: prev.otpLogs.map((l) => (l.id === log.id ? { ...l, status: 'Verified & Reset' } : l)),
     }), 'Password updated across all portals!');
     return { ok: true };
