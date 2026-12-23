@@ -1,10 +1,11 @@
 import React, { useState, useMemo } from 'react';
-import { FileText, Download, Printer, Eye, Search, Users, GraduationCap, Briefcase, Filter } from 'lucide-react';
+import { FileText, Download, Printer, Eye, Search, Users, GraduationCap, HardHat, Filter } from 'lucide-react';
 import {
   useCampusStore,
   getTerminology,
   getServiceOptions,
   getAdmissionOptions,
+  getFacilityOptions,
   PageHeader,
   StatCard,
   EmptyState,
@@ -18,17 +19,20 @@ export default function ReportsManager() {
   const terms = getTerminology(db);
   const serviceOpts = getServiceOptions(db);
   const admissionOpts = getAdmissionOptions(db);
+  const facOpts = getFacilityOptions(db);
 
-  const [reportType, setReportType] = useState('students'); // students | teachers | office | employees
+  const [reportType, setReportType] = useState('students'); // students | teachers | office | collegeWorkers | employees
   const [filters, setFilters] = useState({
     search: '',
     dept: '',
     semester: '',
     quota: '',
     admissionType: '',
+    facility: 'all', // all | hostel | mess | bus
     designation: '',
     staffCategory: '',
     appointmentType: '',
+    workerShift: '',
     status: 'all',
   });
   const [pdfPreviewOpen, setPdfPreviewOpen] = useState(false);
@@ -40,9 +44,11 @@ export default function ReportsManager() {
       semester: '',
       quota: '',
       admissionType: '',
+      facility: 'all',
       designation: '',
       staffCategory: '',
       appointmentType: '',
+      workerShift: '',
       status: 'all',
     });
 
@@ -63,21 +69,31 @@ export default function ReportsManager() {
           if (filters.semester && (s.semester || '') !== filters.semester) return false;
           if (filters.quota && (s.admissionQuota || '') !== filters.quota) return false;
           if (filters.admissionType && (s.admissionType || '') !== filters.admissionType) return false;
+          if (filters.facility === 'hostel' && !s.requiresHostel) return false;
+          if (filters.facility === 'mess' && !s.requiresMess) return false;
+          if (filters.facility === 'bus' && !s.requiresBus) return false;
           if (!matchStatus(s)) return false;
-          if (q && !`${s.usn} ${s.idNumber || ''} ${s.memberCode || ''} ${s.name} ${s.email || ''} ${s.phone || ''} ${s.dept || ''}`.toLowerCase().includes(q)) return false;
+          if (q && !`${s.usn} ${s.idNumber || ''} ${s.memberCode || ''} ${s.name} ${s.email || ''} ${s.phone || ''} ${s.dept || ''} ${s.hostelBlock || ''} ${s.busRoute || ''}`.toLowerCase().includes(q)) return false;
           return true;
         })
-        .map((s) => ({
-          id: s.idNumber || s.usn,
-          name: `${s.title ? `${s.title} ` : ''}${s.name}`,
-          dept: s.dept || '—',
-          termOrDesig: s.semester || '—',
-          meta: `${s.admissionQuota || '—'} • ${s.admissionType || 'Regular'}`,
-          contact: s.phone || '—',
-          email: s.email || '—',
-          feeOrPay: `₹${(Number(s.feePaid) || 0).toLocaleString()} / ₹${(Number(s.feeTotal) || 0).toLocaleString()}`,
-          status: s.isActive === false ? 'Inactive' : (s.eligibilityStatus || 'Active'),
-        }));
+        .map((s) => {
+          const facBadges = [
+            s.requiresHostel && `Hostel (${s.hostelBlock || 'Yes'})`,
+            s.requiresMess && `Mess (${s.messUnit || 'Yes'})`,
+            s.requiresBus && `Bus (${s.busRoute || 'Yes'})`,
+          ].filter(Boolean).join(', ');
+          return {
+            id: s.idNumber || s.usn,
+            name: `${s.title ? `${s.title} ` : ''}${s.name}`,
+            dept: s.dept || '—',
+            termOrDesig: s.semester || '—',
+            meta: `${s.admissionQuota || '—'}${facBadges ? ` • ${facBadges}` : ''}`,
+            contact: s.phone || '—',
+            email: s.email || '—',
+            feeOrPay: `₹${(Number(s.feePaid) || 0).toLocaleString()} / ₹${(Number(s.feeTotal) || 0).toLocaleString()}`,
+            status: s.isActive === false ? 'Inactive' : (s.eligibilityStatus || 'Active'),
+          };
+        });
     }
 
     const baseList =
@@ -85,10 +101,13 @@ export default function ReportsManager() {
         ? (db.teachers || []).map((t) => ({ ...t, _group: 'Teacher' }))
         : reportType === 'office'
           ? (db.officeWorkers || []).map((w) => ({ ...w, _group: 'Office Worker' }))
-          : [
-              ...(db.teachers || []).map((t) => ({ ...t, _group: 'Teacher' })),
-              ...(db.officeWorkers || []).map((w) => ({ ...w, _group: 'Office Worker' })),
-            ];
+          : reportType === 'collegeWorkers'
+            ? (db.collegeWorkers || []).map((w) => ({ ...w, _group: 'College Worker' }))
+            : [
+                ...(db.teachers || []).map((t) => ({ ...t, _group: 'Teacher' })),
+                ...(db.officeWorkers || []).map((w) => ({ ...w, _group: 'Office Worker' })),
+                ...(db.collegeWorkers || []).map((w) => ({ ...w, _group: 'College Worker' })),
+              ];
 
     return baseList
       .filter((emp) => {
@@ -96,28 +115,35 @@ export default function ReportsManager() {
         if (filters.designation && (emp.designation || emp.role || '') !== filters.designation) return false;
         if (filters.staffCategory && (emp.staffCategory || '') !== filters.staffCategory) return false;
         if (filters.appointmentType && (emp.appointmentType || '') !== filters.appointmentType) return false;
+        if (filters.workerShift && (emp.workerShift || '') !== filters.workerShift) return false;
         if (!matchStatus(emp)) return false;
-        if (q && !`${emp.idNumber || emp.id} ${emp.memberCode || ''} ${emp.name} ${emp.email || ''} ${emp.phone || ''} ${emp.dept || ''} ${emp.designation || ''}`.toLowerCase().includes(q)) return false;
+        if (q && !`${emp.idNumber || emp.id} ${emp.memberCode || ''} ${emp.name} ${emp.email || ''} ${emp.phone || ''} ${emp.dept || ''} ${emp.designation || ''} ${(emp.roles || []).join(' ')} ${emp.assignedHostelBlock || ''} ${emp.assignedBusRoute || ''}`.toLowerCase().includes(q)) return false;
         return true;
       })
-      .map((emp) => ({
-        id: emp.idNumber || emp.id,
-        name: emp.name,
-        dept: emp.dept || '—',
-        termOrDesig: `${emp.designation || emp.role || '—'} (${emp._group})`,
-        meta: `${emp.staffCategory || '—'} • ${emp.appointmentType || '—'}`,
-        contact: emp.phone || '—',
-        email: emp.email || '—',
-        feeOrPay: emp.actualPay !== '' && emp.actualPay !== undefined ? `₹${Number(emp.actualPay).toLocaleString()}` : '—',
-        status: emp.isActive === false ? 'Inactive' : 'Active',
-      }));
+      .map((emp) => {
+        const unitInfo = emp._group === 'College Worker'
+          ? [emp.workerShift, emp.assignedHostelBlock, emp.assignedMessUnit, emp.assignedBusRoute, emp.assignedAmbulanceNo].filter(Boolean).join(' • ')
+          : `${emp.staffCategory || '—'} • ${emp.appointmentType || '—'}`;
+        return {
+          id: emp.idNumber || emp.id,
+          name: emp.name,
+          dept: emp._group === 'College Worker' ? (emp.assignedHostelBlock || emp.assignedMessUnit || emp.assignedBusRoute || emp.assignedAmbulanceNo || 'Campus Ops') : (emp.dept || '—'),
+          termOrDesig: `${(emp.roles?.length ? emp.roles.join(' + ') : (emp.designation || emp.role || '—'))} (${emp._group})`,
+          meta: unitInfo || '—',
+          contact: emp.phone || '—',
+          email: emp.email || '—',
+          feeOrPay: emp.actualPay !== '' && emp.actualPay !== undefined ? `₹${Number(emp.actualPay).toLocaleString()}` : '—',
+          status: emp.isActive === false ? 'Inactive' : 'Active',
+        };
+      });
   }, [db, reportType, filters]);
 
   const reportMeta = {
-    students: { title: 'Students Directory Report', col4: terms.termLabel, col5: 'Quota & Admission', col7: 'Fees (Paid / Total)' },
+    students: { title: 'Students Directory & Facilities Report', col4: terms.termLabel, col5: 'Quota & Hostel/Mess/Bus', col7: 'Fees (Paid / Total)' },
     teachers: { title: 'Teachers & Faculty Report', col4: 'Designation', col5: 'Category & Appointment', col7: 'Actual Pay' },
     office: { title: 'Office Workers Report', col4: 'Role / Designation', col5: 'Category & Appointment', col7: 'Actual Pay' },
-    employees: { title: 'All Employees Consolidated Report', col4: 'Designation / Group', col5: 'Category & Appointment', col7: 'Actual Pay' },
+    collegeWorkers: { title: 'College Workers Report (Hostel, Mess, Bus & Ambulance)', col4: 'Worker Roles', col5: 'Shift & Assigned Unit', col7: 'Actual Pay' },
+    employees: { title: 'All Employees & College Workers Consolidated Report', col4: 'Roles / Group', col5: 'Category / Shift & Unit', col7: 'Actual Pay' },
   }[reportType];
 
   const filterSummary = [
@@ -125,9 +151,11 @@ export default function ReportsManager() {
     filters.semester && `${terms.termLabel}: ${filters.semester}`,
     filters.quota && `Quota: ${filters.quota}`,
     filters.admissionType && `Admission Type: ${filters.admissionType}`,
+    filters.facility !== 'all' && `Facility: ${filters.facility.toUpperCase()}`,
     filters.designation && `Designation: ${filters.designation}`,
     filters.staffCategory && `Category: ${filters.staffCategory}`,
     filters.appointmentType && `Appointment: ${filters.appointmentType}`,
+    filters.workerShift && `Shift: ${filters.workerShift}`,
     filters.status !== 'all' && `Status: ${filters.status}`,
     filters.search && `Search: "${filters.search}"`,
   ]
@@ -142,8 +170,8 @@ export default function ReportsManager() {
         Sl_No: idx + 1,
         ID: r.id,
         Name: r.name,
-        Department: r.dept,
-        Term_Or_Designation: r.termOrDesig,
+        Department_Or_Unit: r.dept,
+        Term_Or_Role: r.termOrDesig,
         Details: r.meta,
         Contact: r.contact,
         Email: r.email,
@@ -156,7 +184,6 @@ export default function ReportsManager() {
   const buildReportHtml = () => {
     const inst = db.masterSettings.institutionName || 'Campus Institution';
     const generatedOn = new Date().toLocaleString();
-
     const bodyRows = rows
       .map(
         (r, i) => `
@@ -187,7 +214,7 @@ export default function ReportsManager() {
               <th>#</th>
               <th>ID</th>
               <th>Name</th>
-              <th>${escapeHtml(terms.deptLabel)}</th>
+              <th>${reportType === 'collegeWorkers' ? 'Assigned Unit' : escapeHtml(terms.deptLabel)}</th>
               <th>${escapeHtml(reportMeta.col4)}</th>
               <th>${escapeHtml(reportMeta.col5)}</th>
               <th>Contact &amp; Email</th>
@@ -237,11 +264,13 @@ export default function ReportsManager() {
     }, 150);
   };
 
+  const cwLen = (db.collegeWorkers || []).length;
+
   return (
     <div className="stack">
       <PageHeader
         title="Master Reports & PDF View"
-        subtitle="Filter Students, Teachers, Office Workers, or Consolidated Employees, export CSV, or open formatted A4 PDF View."
+        subtitle="Filter Students (including Hostel/Mess/Bus allotments), Teachers, Office Workers, College Workers, or Consolidated Employees, export CSV, or open formatted A4 PDF View."
         actions={
           <div className="report-toolbar">
             <button type="button" className="btn btn-sm" disabled={!rows.length} onClick={handleExportCsv}>
@@ -259,8 +288,8 @@ export default function ReportsManager() {
 
       <div className="grid-4">
         <StatCard label="Students" value={(db.students || []).length} icon={GraduationCap} />
-        <StatCard label="Teachers" value={(db.teachers || []).length} icon={Users} />
-        <StatCard label="Office Workers" value={(db.officeWorkers || []).length} icon={Briefcase} />
+        <StatCard label="Teachers &amp; Office" value={(db.teachers || []).length + (db.officeWorkers || []).length} icon={Users} />
+        <StatCard label="College Workers" value={cwLen} icon={HardHat} />
         <StatCard label="Filtered Rows" value={rows.length} hint={reportMeta.title} icon={FileText} />
       </div>
 
@@ -272,10 +301,13 @@ export default function ReportsManager() {
           Teachers Report ({(db.teachers || []).length})
         </button>
         <button type="button" className={`tab-btn ${reportType === 'office' ? 'active' : ''}`} onClick={() => { setReportType('office'); resetFilters(); }}>
-          Office Workers Report ({(db.officeWorkers || []).length})
+          Office Workers ({(db.officeWorkers || []).length})
+        </button>
+        <button type="button" className={`tab-btn ${reportType === 'collegeWorkers' ? 'active' : ''}`} onClick={() => { setReportType('collegeWorkers'); resetFilters(); }}>
+          College Workers ({cwLen})
         </button>
         <button type="button" className={`tab-btn ${reportType === 'employees' ? 'active' : ''}`} onClick={() => { setReportType('employees'); resetFilters(); }}>
-          All Employees ({(db.teachers || []).length + (db.officeWorkers || []).length})
+          All Employees ({(db.teachers || []).length + (db.officeWorkers || []).length + cwLen})
         </button>
       </div>
 
@@ -291,7 +323,7 @@ export default function ReportsManager() {
 
         <div className="report-filter-grid">
           <div className="field">
-            <label>Search Name / ID / Email</label>
+            <label>Search Name / ID / Route / Block</label>
             <div className="report-search-wrap">
               <Search size={14} className="report-search-icon" />
               <input
@@ -303,13 +335,15 @@ export default function ReportsManager() {
             </div>
           </div>
 
-          <div className="field">
-            <label>{terms.deptLabel}</label>
-            <select className="select" value={filters.dept} onChange={(e) => setFilters((p) => ({ ...p, dept: e.target.value }))}>
-              <option value="">All {terms.deptLabel}s</option>
-              {(db.departments || []).map((d) => <option key={d.id} value={d.code}>{d.code} — {d.name}</option>)}
-            </select>
-          </div>
+          {reportType !== 'collegeWorkers' && (
+            <div className="field">
+              <label>{terms.deptLabel}</label>
+              <select className="select" value={filters.dept} onChange={(e) => setFilters((p) => ({ ...p, dept: e.target.value }))}>
+                <option value="">All {terms.deptLabel}s</option>
+                {(db.departments || []).map((d) => <option key={d.id} value={d.code}>{d.code} — {d.name}</option>)}
+              </select>
+            </div>
+          )}
 
           {reportType === 'students' ? (
             <>
@@ -321,17 +355,19 @@ export default function ReportsManager() {
                 </select>
               </div>
               <div className="field">
+                <label>Hostel / Mess / Bus Filter</label>
+                <select className="select" value={filters.facility} onChange={(e) => setFilters((p) => ({ ...p, facility: e.target.value }))}>
+                  <option value="all">All Students</option>
+                  <option value="hostel">Hostel Allotted Only</option>
+                  <option value="mess">Mess Allotted Only</option>
+                  <option value="bus">College Bus Allotted Only</option>
+                </select>
+              </div>
+              <div className="field">
                 <label>Admission Quota</label>
                 <select className="select" value={filters.quota} onChange={(e) => setFilters((p) => ({ ...p, quota: e.target.value }))}>
                   <option value="">All Quotas</option>
                   {(admissionOpts.admissionQuotas || []).map((q) => <option key={q} value={q}>{q}</option>)}
-                </select>
-              </div>
-              <div className="field">
-                <label>Admission Type</label>
-                <select className="select" value={filters.admissionType} onChange={(e) => setFilters((p) => ({ ...p, admissionType: e.target.value }))}>
-                  <option value="">All Admission Types</option>
-                  {(admissionOpts.admissionTypes || []).map((t) => <option key={t} value={t}>{t}</option>)}
                 </select>
               </div>
             </>
@@ -351,13 +387,23 @@ export default function ReportsManager() {
                   {(serviceOpts.designations || []).map((d) => <option key={d} value={d}>{d}</option>)}
                 </select>
               </div>
-              <div className="field">
-                <label>Appointment Type</label>
-                <select className="select" value={filters.appointmentType} onChange={(e) => setFilters((p) => ({ ...p, appointmentType: e.target.value }))}>
-                  <option value="">All Appointments</option>
-                  {(serviceOpts.appointmentTypes || []).map((a) => <option key={a} value={a}>{a}</option>)}
-                </select>
-              </div>
+              {reportType === 'collegeWorkers' ? (
+                <div className="field">
+                  <label>Duty Shift</label>
+                  <select className="select" value={filters.workerShift} onChange={(e) => setFilters((p) => ({ ...p, workerShift: e.target.value }))}>
+                    <option value="">All Shifts</option>
+                    {facOpts.workerShifts.map((sh) => <option key={sh} value={sh}>{sh}</option>)}
+                  </select>
+                </div>
+              ) : (
+                <div className="field">
+                  <label>Appointment Type</label>
+                  <select className="select" value={filters.appointmentType} onChange={(e) => setFilters((p) => ({ ...p, appointmentType: e.target.value }))}>
+                    <option value="">All Appointments</option>
+                    {(serviceOpts.appointmentTypes || []).map((a) => <option key={a} value={a}>{a}</option>)}
+                  </select>
+                </div>
+              )}
             </>
           )}
 
@@ -375,7 +421,7 @@ export default function ReportsManager() {
       {/* REPORT TABLE */}
       <div className="card">
         {rows.length === 0 ? (
-          <EmptyState title="No Matching Records" message="Adjust the filters above or add records in Teachers, Students & Staff." />
+          <EmptyState title="No Matching Records" message="Adjust the filters above or add records in Students, Teachers & Workers." />
         ) : (
           <div className="table-wrap report-table-wrap">
             <table className="report-table">
@@ -384,7 +430,7 @@ export default function ReportsManager() {
                   <th>#</th>
                   <th>ID</th>
                   <th>Name</th>
-                  <th>{terms.deptLabel}</th>
+                  <th>{reportType === 'collegeWorkers' ? 'Assigned Unit' : terms.deptLabel}</th>
                   <th>{reportMeta.col4}</th>
                   <th>{reportMeta.col5}</th>
                   <th>Contact &amp; Email</th>
@@ -449,7 +495,7 @@ export default function ReportsManager() {
                     <th>#</th>
                     <th>ID</th>
                     <th>Name</th>
-                    <th>{terms.deptLabel}</th>
+                    <th>{reportType === 'collegeWorkers' ? 'Assigned Unit' : terms.deptLabel}</th>
                     <th>{reportMeta.col4}</th>
                     <th>{reportMeta.col5}</th>
                     <th>Contact &amp; Email</th>

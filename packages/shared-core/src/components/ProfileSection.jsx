@@ -5,6 +5,8 @@ import {
   getTerminology,
   getWorkerEffectiveModules,
   getTeacherEffectiveModules,
+  getCollegeWorkerEffectiveModules,
+  COLLEGE_WORKER_MODULES,
   getStudentBatches,
   buildFullName,
   OFFICE_MODULES,
@@ -18,9 +20,10 @@ export function ProfileSection() {
   const studentRec = portalRole === 'student' ? db.students.find((s) => s.usn === currentUser?.refId) : null;
   const teacherRec = portalRole === 'teacher' ? db.teachers.find((t) => t.id === currentUser?.refId) : null;
   const workerRec = portalRole === 'college' ? db.officeWorkers.find((w) => w.id === currentUser?.refId) : null;
+  const collegeWorkerRec = portalRole === 'worker' ? (db.collegeWorkers || []).find((w) => w.id === currentUser?.refId) : null;
   const masterMeta = portalRole === 'master' ? (db.masterSettings.masterProfile || {}) : null;
 
-  const rec = studentRec || teacherRec || workerRec || masterMeta || {};
+  const rec = studentRec || teacherRec || workerRec || collegeWorkerRec || masterMeta || {};
 
   const [form, setForm] = useState({
     firstName: rec.firstName || (currentUser?.name || '').split(' ')[0] || '',
@@ -47,7 +50,9 @@ export function ProfileSection() {
       ? (teacherRec.documents || [])
       : workerRec
         ? (workerRec.documents || [])
-        : (masterMeta?.documents || []);
+        : collegeWorkerRec
+          ? (collegeWorkerRec.documents || [])
+          : (masterMeta?.documents || []);
 
   const savePersonal = (e) => {
     e.preventDefault();
@@ -80,6 +85,9 @@ export function ProfileSection() {
       if (portalRole === 'college' && workerRec) {
         return { ...prev, users, officeWorkers: prev.officeWorkers.map((w) => (w.id === workerRec.id ? { ...w, ...patch } : w)) };
       }
+      if (portalRole === 'worker' && collegeWorkerRec) {
+        return { ...prev, users, collegeWorkers: (prev.collegeWorkers || []).map((w) => (w.id === collegeWorkerRec.id ? { ...w, ...patch } : w)) };
+      }
       return {
         ...prev,
         users,
@@ -100,6 +108,9 @@ export function ProfileSection() {
       if (portalRole === 'college' && workerRec) {
         return { ...prev, officeWorkers: prev.officeWorkers.map((w) => (w.id === workerRec.id ? { ...w, documents: [...(w.documents || []), newDoc] } : w)) };
       }
+      if (portalRole === 'worker' && collegeWorkerRec) {
+        return { ...prev, collegeWorkers: (prev.collegeWorkers || []).map((w) => (w.id === collegeWorkerRec.id ? { ...w, documents: [...(w.documents || []), newDoc] } : w)) };
+      }
       return {
         ...prev,
         masterSettings: { ...prev.masterSettings, masterProfile: { ...(prev.masterSettings.masterProfile || {}), documents: [...(prev.masterSettings.masterProfile?.documents || []), newDoc] } },
@@ -117,6 +128,9 @@ export function ProfileSection() {
       }
       if (portalRole === 'college' && workerRec) {
         return { ...prev, officeWorkers: prev.officeWorkers.map((w) => (w.id === workerRec.id ? { ...w, documents: (w.documents || []).filter((d) => d.id !== docId) } : w)) };
+      }
+      if (portalRole === 'worker' && collegeWorkerRec) {
+        return { ...prev, collegeWorkers: (prev.collegeWorkers || []).map((w) => (w.id === collegeWorkerRec.id ? { ...w, documents: (w.documents || []).filter((d) => d.id !== docId) } : w)) };
       }
       return {
         ...prev,
@@ -138,6 +152,7 @@ export function ProfileSection() {
       teachers: prev.teachers.map((t) => (t.email.toLowerCase() === email ? { ...t, password: pwdForm.next } : t)),
       students: prev.students.map((s) => (s.email.toLowerCase() === email ? { ...s, password: pwdForm.next } : s)),
       officeWorkers: prev.officeWorkers.map((w) => (w.email.toLowerCase() === email ? { ...w, password: pwdForm.next } : w)),
+      collegeWorkers: (prev.collegeWorkers || []).map((w) => (w.email.toLowerCase() === email ? { ...w, password: pwdForm.next } : w)),
     }), 'Password updated successfully!');
     setPwdForm({ current: '', next: '', confirm: '' });
   };
@@ -194,14 +209,20 @@ export function ProfileSection() {
                 <table>
                   <tbody>
                     <tr><th>Admission Date &amp; Year</th><td>{studentRec.admissionDate || '—'} • {studentRec.academicYear || db.masterSettings.academicYear}</td></tr>
-                    <tr><th>Roll Number</th><td><code>{studentRec.rollNumber || 'Assigned when Admission Closes'}</code></td></tr>
-                    <tr><th>Basic Course / Year / Standard / Sem</th><td><strong>{studentRec.dept}</strong> • {studentRec.semester} • {studentRec.admissionYearSelection || `Year ${studentRec.academicYearLevel}`}</td></tr>
+                    <tr><th>{terms.deptLabel} / {terms.termLabel}</th><td><strong>{studentRec.dept}</strong> • {studentRec.semester} (Year {studentRec.academicYearLevel})</td></tr>
                     <tr><th>Quota &amp; Admission Type</th><td>{studentRec.admissionQuota || '—'} • {studentRec.admissionType || 'Regular'}</td></tr>
                     <tr><th>Eligibility Status</th><td><span className={`badge ${studentRec.eligibilityStatus === 'Year Back' ? 'badge-danger' : 'badge-success'}`}>{studentRec.eligibilityStatus}</span></td></tr>
                     <tr><th>Class Batch</th><td>{studentBatches.classBatches.map((b) => b.name).join(', ') || 'Not assigned by HOD yet'}</td></tr>
                     <tr><th>{terms.practicalLabel} Batch</th><td>{studentBatches.practicalBatches.map((b) => b.name).join(', ') || 'Not assigned by HOD yet'}</td></tr>
                     <tr><th>Parent / Guardian</th><td>{studentRec.parentName || '—'} ({studentRec.parentPhone || '—'}) {studentRec.parentOccupation ? `• ${studentRec.parentOccupation}` : ''}</td></tr>
                     <tr><th>RFID / Biometric No.</th><td><code>{studentRec.rfidBiometricNo || '—'}</code></td></tr>
+                    <tr><th>Campus Facilities</th><td>
+                      <div className="row" style={{ gap: 6 }}>
+                        <span className={`badge ${studentRec.requiresHostel ? 'badge-success' : ''}`}>Hostel: {studentRec.requiresHostel ? `${studentRec.hostelBlock || 'Allotted'} ${studentRec.hostelRoomNo ? `(${studentRec.hostelRoomNo})` : ''}` : 'No'}</span>
+                        <span className={`badge ${studentRec.requiresMess ? 'badge-success' : ''}`}>Mess: {studentRec.requiresMess ? `${studentRec.messUnit || 'Allotted'} (${studentRec.mealPreference || 'Std'})` : 'No'}</span>
+                        <span className={`badge ${studentRec.requiresBus ? 'badge-success' : ''}`}>Bus: {studentRec.requiresBus ? `${studentRec.busRoute || 'Allotted'} ${studentRec.busVehicle ? `(${studentRec.busVehicle})` : ''}` : 'No'}</span>
+                      </div>
+                    </td></tr>
                   </tbody>
                 </table>
               </div>
@@ -308,7 +329,7 @@ export function ProfileSection() {
           <div className="table-wrap">
             <table>
               <tbody>
-                <tr><th>Full Name</th><td><strong>{rec.title ? `${rec.title} ` : ''}{currentUser?.name}</strong></td></tr>
+                <tr><th>Full Name</th><td><strong>{currentUser?.name}</strong></td></tr>
                 <tr><th>ID Number</th><td><code>{rec.idNumber || currentUser?.refId}</code></td></tr>
                 <tr><th>Employee Code</th><td><code>{rec.memberCode || '—'}</code></td></tr>
                 <tr><th>College Login Email</th><td><strong>{currentUser?.email}</strong></td></tr>

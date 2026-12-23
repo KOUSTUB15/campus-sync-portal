@@ -69,13 +69,13 @@ export function InstallAppModal({ open, onClose, portalId }) {
               <li>Open this page in <strong>Google Chrome</strong> on your Android phone.</li>
               <li>Tap the <strong>menu button (&vellip;)</strong> in the top-right corner of Chrome.</li>
               <li>Tap <strong>Install app</strong> (or <strong>Add to Home screen</strong>) and confirm <strong>Install</strong>.</li>
-              <li>Each portal (Master, College, Teacher, Student) installs as its own separate Android app icon.</li>
+              <li>Each portal (Master, College, Teacher, Student, College Worker) installs as its own separate Android app icon.</li>
             </ol>
           </div>
         )}
 
         <div className="card-sub" style={{ paddingTop: 8, borderTop: '1px solid var(--border)' }}>
-          All 4 portals can be installed side-by-side on Android and stay synced live via GitHub Cloud Sync.
+          All 5 portals can be installed side-by-side on Android and stay synced live via GitHub Cloud Sync.
         </div>
       </div>
     </Modal>

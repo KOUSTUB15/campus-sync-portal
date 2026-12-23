@@ -131,7 +131,7 @@ export function LoginScreen({ portalId, heading, tagline }) {
               <input className="input" placeholder="e.g. Apex Institute / Medical College / Law School" value={setup.institutionName} onChange={(e) => setSetup({ ...setup, institutionName: e.target.value })} required />
             </div>
             <div className="field">
-              <label>Education Field (Adapts All 4 Portals Automatically)</label>
+              <label>Education Field (Adapts All 5 Portals Automatically)</label>
               <select className="select" value={setup.educationField} onChange={(e) => setSetup({ ...setup, educationField: e.target.value })}>
                 {Object.entries(EDUCATION_FIELDS).map(([key, cfg]) => (
                   <option key={key} value={key}>{cfg.label}</option>
@@ -208,11 +208,11 @@ export function LoginScreen({ portalId, heading, tagline }) {
                         className="btn btn-sm btn-danger"
                         onClick={() => setResetModalOpen(true)}
                       >
-                        <RotateCcw size={13} /> Reset All 4 Portals
+                        <RotateCcw size={13} /> Reset All 5 Portals
                       </button>
                     </div>
                     <p className="card-sub" style={{ fontSize: 11.5 }}>
-                      Resetting clears all data across Master, College, Teachers &amp; Student portals so you can set up a new Master account. You will be asked to confirm twice.
+                      Resetting clears all data across Master, College, Teachers, Student &amp; College Worker portals so you can set up a new Master account. You will be asked to confirm twice.
                     </p>
                   </div>
                 ) : (

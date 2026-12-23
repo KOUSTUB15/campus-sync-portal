@@ -62,11 +62,11 @@ export function BarChart({ items }) {
   );
 }
 
-export function Modal({ open, onClose, title, wide = false, children }) {
+export function Modal({ open, onClose, title, boxClassName = '', children }) {
   if (!open) return null;
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className={`modal-box ${wide ? 'modal-wide' : ''}`} onClick={(e) => e.stopPropagation()}>
+      <div className={`modal-box ${boxClassName}`.trim()} onClick={(e) => e.stopPropagation()}>
         <div className="card-header" style={{ paddingBottom: 12, borderBottom: '1px solid var(--border)' }}>
           <div className="card-title">{title}</div>
           <button className="btn btn-sm" onClick={onClose} aria-label="Close"><X size={15} /></button>
@@ -77,7 +77,7 @@ export function Modal({ open, onClose, title, wide = false, children }) {
   );
 }
 
-// Reusable 2-Step Confirmation Dialog (Asks Twice before resetting all 4 portals)
+// Reusable 2-Step Confirmation Dialog (Asks Twice before resetting all 5 portals)
 export function DoubleConfirmResetModal({ open, onClose, onConfirmReset }) {
   const [step, setStep] = useState(1);
   const [busy, setBusy] = useState(false);
@@ -105,7 +105,7 @@ export function DoubleConfirmResetModal({ open, onClose, onConfirmReset }) {
     <Modal
       open={open}
       onClose={busy ? () => {} : onClose}
-      title={step === 1 ? 'Reset All 4 Portals — Confirmation (1 of 2)' : 'Final Confirmation (2 of 2) — Clear All Data'}
+      title={step === 1 ? 'Reset All 5 Portals — Confirmation (1 of 2)' : 'Final Confirmation (2 of 2) — Clear All Data'}
     >
       {step === 1 ? (
         <div className="stack" style={{ gap: 14 }}>
@@ -114,12 +114,12 @@ export function DoubleConfirmResetModal({ open, onClose, onConfirmReset }) {
               <AlertTriangle size={20} style={{ flexShrink: 0, marginTop: 2 }} />
               <div>
                 <strong>First Confirmation Required:</strong><br />
-                Are you sure you want to reset the <strong>Master, College, Teachers (HOD &amp; Faculty), and Student</strong> portals?
+                Are you sure you want to reset the <strong>Master, College, Teachers (HOD &amp; Faculty), Student, and College Worker</strong> portals?
               </div>
             </div>
           </div>
           <p className="card-sub">
-            Resetting will clear your forgotten Master password and permanently erase all stored records across all 4 portals (users, admissions, subjects, timetables, marks, certificates, library books, and synced cloud data if linked).
+            Resetting will clear your forgotten Master password and permanently erase all stored records across all 5 portals (users, admissions, subjects, timetables, marks, certificates, library books, and synced cloud data if linked).
           </p>
           <div className="row" style={{ justifyContent: 'flex-end', marginTop: 6 }}>
             <button type="button" className="btn" onClick={onClose}>Cancel</button>
@@ -135,7 +135,7 @@ export function DoubleConfirmResetModal({ open, onClose, onConfirmReset }) {
               <AlertTriangle size={20} style={{ flexShrink: 0, marginTop: 2 }} />
               <div>
                 <strong>Second &amp; Final Confirmation:</strong><br />
-                This action <strong>cannot be undone</strong>. All data across all 4 portals will be completely wiped and Master Portal will return to First-Time Institution Setup.
+                This action <strong>cannot be undone</strong>. All data across all 5 portals will be completely wiped and Master Portal will return to First-Time Institution Setup.
               </div>
             </div>
           </div>
@@ -145,7 +145,7 @@ export function DoubleConfirmResetModal({ open, onClose, onConfirmReset }) {
           <div className="row" style={{ justifyContent: 'flex-end', marginTop: 6 }}>
             <button type="button" className="btn" disabled={busy} onClick={() => setStep(1)}>Go Back</button>
             <button type="button" className="btn btn-danger-solid" disabled={busy} onClick={handleFinalConfirm}>
-              <RotateCcw size={14} /> {busy ? 'Resetting All 4 Portals...' : 'Yes, Reset All 4 Portals Now (2/2)'}
+              <RotateCcw size={14} /> {busy ? 'Resetting All 5 Portals...' : 'Yes, Reset All 5 Portals Now (2/2)'}
             </button>
           </div>
         </div>

@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { GraduationCap, BookOpen, ClipboardCheck, Award, User } from 'lucide-react';
+import { GraduationCap, BookOpen, ClipboardCheck, Award, Building2, User } from 'lucide-react';
 import { StoreProvider, useCampusStore, isReplacementActive, AppShell, LoginScreen, ProfileSection } from '@campus/shared-core';
 import SemesterHub from './pages/SemesterHub.jsx';
 import QuizzesAssignments from './pages/QuizzesAssignments.jsx';
 import ResultsProjectsServices from './pages/ResultsProjectsServices.jsx';
+import CampusServices from './pages/CampusServices.jsx';
 
 function StudentWorkspace() {
   const { currentUser, db } = useCampusStore();
@@ -32,6 +33,7 @@ function StudentWorkspace() {
         { id: 'hub', label: 'Subjects, Timetable & Alerts', icon: BookOpen, badge: activeReps },
         { id: 'qa', label: 'Quizzes & Assignments', icon: ClipboardCheck, badge: activeQuizzes },
         { id: 'results', label: 'Results, Projects & Requests', icon: Award },
+        { id: 'facilities', label: 'Hostel, Mess & Bus', icon: Building2 },
       ],
     },
     {
@@ -52,6 +54,7 @@ function StudentWorkspace() {
       {tab === 'hub' && <SemesterHub />}
       {tab === 'qa' && <QuizzesAssignments />}
       {tab === 'results' && <ResultsProjectsServices />}
+      {tab === 'facilities' && <CampusServices />}
       {tab === 'profile' && <ProfileSection />}
     </AppShell>
   );

@@ -9,7 +9,6 @@ import {
   getWorkerEffectiveModules,
   getTeacherEffectiveModules,
   getTerminology,
-  buildTitledName,
   PageHeader,
   EmptyState,
 } from '@campus/shared-core';
@@ -265,7 +264,7 @@ export default function OfficeRolesManager() {
                 <div key={t.id} className="card stack">
                   <div className="row" style={{ justifyContent: 'space-between' }}>
                     <div>
-                      <strong>{buildTitledName(t)}</strong> <code>{t.id}</code>
+                      <strong>{t.name}</strong> <code>{t.id}</code>
                       <div className="card-sub">{t.email} • {t.dept} • Effective Portal Modules: <strong>{effective.length}</strong></div>
                     </div>
                     <div className="row">{assignedRoles.map((rn) => <span key={rn} className="badge badge-info">{rn}</span>)}</div>
@@ -379,7 +378,7 @@ export default function OfficeRolesManager() {
                 <div key={w.id} className="card stack">
                   <div className="row" style={{ justifyContent: 'space-between' }}>
                     <div>
-                      <strong>{buildTitledName(w)}</strong> <code>{w.id}</code>
+                      <strong>{w.name}</strong> <code>{w.id}</code>
                       <div className="card-sub">{w.email} • Effective College Portal Tabs: <strong>{effective.length}</strong></div>
                     </div>
                     <div className="row">{assignedRoles.map((rn) => <span key={rn} className="badge badge-info">{rn}</span>)}</div>
