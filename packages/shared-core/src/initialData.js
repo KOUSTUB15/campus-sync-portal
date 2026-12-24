@@ -82,10 +82,11 @@ export const OFFICE_MODULES = [
   { id: 'academics', label: 'Subjects, Meetings, Calendar & Task Assign', desc: 'Allot subjects, schedule meetings, edit term calendar & assign staff tasks' },
   { id: 'outcomes', label: 'Exam Passed, Backlogs & Year Back', desc: 'Consolidated exam outcomes and analytics' },
   { id: 'research', label: 'Faculty Research & Publications', desc: 'Inspect journals, conferences & patents published by faculty' },
+  { id: 'requests', label: 'Portal Update Requests (Other Portals ↔ Master)', desc: 'Review update requests from Teachers, Students & Workers and send/escalate requests to Master Portal' },
 ];
 
 export const DEFAULT_OFFICE_ROLE_TEMPLATES = [
-  { name: 'College Admin', description: 'Full College Office administration access', modules: ['admissions', 'finance', 'duties', 'library', 'certificates', 'academics', 'outcomes', 'research'] },
+  { name: 'College Admin', description: 'Full College Office administration access', modules: ['admissions', 'finance', 'duties', 'library', 'certificates', 'academics', 'outcomes', 'research', 'requests'] },
   { name: 'Accountant', description: 'Fee collection, receipts, salaries, scholarships & finance ledger', modules: ['finance'] },
   { name: 'Peon', description: 'Campus support duties, room prep & office errands', modules: ['duties'] },
   { name: 'Clerk', description: 'Student admissions, documents, credentials & certificates', modules: ['admissions', 'certificates'] },
@@ -204,6 +205,14 @@ export const DEFAULT_FACILITY_OPTIONS = {
   ruleDomains: ['Hostel Rules', 'Mess Rules', 'College Bus Driver Rules', 'Ambulance Driver Rules', 'General Worker Rules'],
   grievanceCategories: ['Academic / Exam', 'Hostel Maintenance', 'Mess Food & Hygiene', 'College Bus / Transport', 'Ambulance / Medical', 'Fees & Accounts', 'IT / Lab / Wi-Fi', 'Library', 'Campus Security / General'],
   eventCategories: ['Workshop / Seminar', 'Hackathon / Tech Fest', 'Placement Drive', 'Cultural / Sports', 'Faculty Development (FDP)', 'Guest Lecture'],
+  vehicleTypes: ['College Bus', 'Ambulance', 'Mini Bus / Shuttle', 'Staff Van / Car', 'Goods / Utility Vehicle', 'Electric Campus Cart'],
+  fuelTypes: ['Diesel', 'Petrol', 'Electric (EV)', 'CNG', 'Hybrid'],
+  maintenanceTypes: ['Routine Service', 'Oil & Filter Change', 'Tyre Replacement', 'Brake & Clutch Repair', 'Battery & Electrical', 'AC / Cooling Service', 'Insurance / Fitness Renewal', 'Fuel Refill', 'Breakdown Repair'],
+  vehicleStatuses: ['Active', 'Under Maintenance', 'Standby / Reserve', 'Out of Service'],
+  buildingTypes: ['Academic Block', 'Engineering / Technical Block', 'Laboratory Complex', 'Administrative Block', 'Library & Research Center', 'Auditorium / Seminar Block', 'Medical / Clinical Wing'],
+  spaceTypes: ['Classroom', 'Practical / Computer Lab', 'Seminar Hall', 'Auditorium', 'HOD Cabin', 'Faculty Staff Room', 'Research / Incubation Lab', 'Exam Cell / Store'],
+  buildingAmenities: ['Wi-Fi', 'Power Backup / Generator', 'CCTV Surveillance', 'RO Drinking Water', 'Lift / Elevator', 'Fire Safety', 'Wheelchair Ramp', 'AC / Ventilation', 'Smartboard / Projector'],
+  requestCategories: ['Portal Feature / Option Update', 'Profile / Record Correction', 'Role / Access Permission', 'Hostel / Room / Mess Update', 'Vehicle / Bus Route Update', 'Building / Lab / Maintenance', 'Academic / Timetable Change', 'Fee / Certificate Correction', 'Other Request'],
 };
 
 export const DEFAULT_RULE_TEMPLATES = [
@@ -325,11 +334,15 @@ export const DEFAULT_ADMISSION_OPTIONS = {
 };
 
 export const EMPTY_DB = {
-  version: '13.0.0',
+  version: '14.0.0',
   initialized: false,
   masterSettings: {
     institutionName: '',
     institutionCode: '',
+    institutionLogoDataUrl: '',
+    institutionLogoName: '',
+    institutionTagline: '',
+    institutionAddress: '',
     educationField: 'Engineering',
     terminology: {
       idLabel: 'USN',
@@ -408,6 +421,15 @@ export const EMPTY_DB = {
   studyMaterials: [],
   visitorLogs: [],
   shiftCheckins: [],
+  vehicles: [],
+  vehicleMaintenance: [],
+  hostelBuildings: [],
+  hostelRooms: [],
+  messHalls: [],
+  collegeBuildings: [],
+  buildingRooms: [],
+  buildingMaintenance: [],
+  portalUpdateRequests: [],
   otpLogs: [],
 };
 

@@ -35,6 +35,7 @@ export { LoginScreen } from './components/LoginScreen.jsx';
 export { GitHubSyncModal } from './components/GitHubSyncModal.jsx';
 export { InstallAppModal, InstallAppButton, MobileInstallBanner } from './components/InstallAppModal.jsx';
 export { ProfileSection } from './components/ProfileSection.jsx';
+export { PortalUpdateRequestDesk } from './components/PortalUpdateRequestDesk.jsx';
 export { EmployeeDetailsForm } from './components/EmployeeDetailsForm.jsx';
 export { StudentAdmissionForm } from './components/StudentAdmissionForm.jsx';
 export {

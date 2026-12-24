@@ -173,6 +173,15 @@ export function LoginScreen({ portalId, heading, tagline }) {
           </form>
         ) : (
           <>
+            {db.masterSettings?.institutionLogoDataUrl && (
+              <div className="row" style={{ marginBottom: 12, gap: 12 }}>
+                <img src={db.masterSettings.institutionLogoDataUrl} alt="College Logo" className="login-logo-img" />
+                <div>
+                  <strong style={{ fontSize: 15 }}>{db.masterSettings.institutionName || 'Campus Portal'}</strong>
+                  {db.masterSettings.institutionTagline && <div className="card-sub">{db.masterSettings.institutionTagline}</div>}
+                </div>
+              </div>
+            )}
             <h1 className="login-heading">{heading}</h1>
             <p className="card-sub" style={{ marginBottom: 18 }}>
               {db.masterSettings.institutionName ? `${db.masterSettings.institutionName} — ` : ''}{tagline}

@@ -242,6 +242,7 @@ export function ProfileSection() {
     const html = `
       <div class="doc-box" style="max-width:440px;padding:18px;border:2px solid #0f4c81;">
         <div style="text-align:center;border-bottom:2px solid #0f4c81;padding-bottom:8px;margin-bottom:12px;">
+          ${db.masterSettings?.institutionLogoDataUrl ? `<img src="${db.masterSettings.institutionLogoDataUrl}" alt="Logo" style="height:44px;width:44px;object-fit:contain;margin:0 auto 4px;display:block;" />` : ''}
           <h1 style="font-size:16px;margin:0;">${escapeHtml(inst)}</h1>
           <div style="font-size:11px;color:#4c4c48;margin-top:2px;">OFFICIAL DIGITAL IDENTITY CARD &middot; ${escapeHtml(db.masterSettings.academicYear || '')}</div>
         </div>
