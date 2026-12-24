@@ -35,12 +35,12 @@ function StudentWorkspace() {
         { id: 'qa', label: 'Quizzes & Assignments', icon: ClipboardCheck, badge: activeQuizzes },
         { id: 'results', label: 'Results, Projects & Requests', icon: Award },
         { id: 'facilities', label: 'Hostel, Mess & Bus', icon: Building2 },
-        { id: 'extras', label: 'Events, Helpdesk & Fees', icon: MessageSquare, badge: (db.campusEvents || []).length },
+        { id: 'extras', label: 'Events, Requests & Fees', icon: MessageSquare, badge: (db.campusEvents || []).length },
       ],
     },
     {
       label: 'Account',
-      items: [{ id: 'profile', label: 'My Profile', icon: User }],
+      items: [{ id: 'profile', label: 'My Profile & GitHub Sync', icon: User }],
     },
   ];
 

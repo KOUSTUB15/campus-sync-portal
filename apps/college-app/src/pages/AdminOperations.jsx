@@ -170,6 +170,7 @@ export default function AdminOperations() {
         <button className={`tab-btn ${subTab === 'research' ? 'active' : ''}`} onClick={() => setSubTab('research')}>Faculty Research ({db.researchPapers.length})</button>
         <button className={`tab-btn ${subTab === 'helpdesk_gate' ? 'active' : ''}`} onClick={() => setSubTab('helpdesk_gate')}>Helpdesk &amp; Visitor Pass ({(db.grievances || []).length})</button>
         <button className={`tab-btn ${subTab === 'events' ? 'active' : ''}`} onClick={() => setSubTab('events')}>Events &amp; Placements ({(db.campusEvents || []).length})</button>
+        <button className={`tab-btn ${subTab === 'infra' ? 'active' : ''}`} onClick={() => setSubTab('infra')}>Buildings, Hostels &amp; Fleet ({(db.vehicles || []).length + (db.hostelBuildings || []).length + (db.collegeBuildings || []).length})</button>
       </div>
 
       {subTab === 'subjects' && (
@@ -491,6 +492,73 @@ export default function AdminOperations() {
                 ))}
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {subTab === 'infra' && (
+        <div className="stack">
+          <div className="alert-panel alert-info">
+            Live read-only overview of <strong>Campus Fleet Vehicles, Hostels &amp; Rooms, Mess Halls, and Department Buildings</strong> configured in Master Portal. Need an addition or change? Use <strong>Portal Update Requests &rarr; Request to Master Portal</strong>.
+          </div>
+
+          <div className="card stack">
+            <div className="card-title">Managed Campus Vehicles ({(db.vehicles || []).length})</div>
+            {(db.vehicles || []).length === 0 ? (
+              <EmptyState title="No Vehicles Added in Master Yet" message="Vehicles added in Master Portal → Vehicles & Maintenance appear here." />
+            ) : (
+              <div className="table-wrap">
+                <table>
+                  <thead><tr><th>Vehicle</th><th>Type &amp; Capacity</th><th>Route &amp; Driver</th><th>Next Service</th><th>Status</th></tr></thead>
+                  <tbody>
+                    {(db.vehicles || []).map((v) => (
+                      <tr key={v.id}>
+                        <td><strong>{v.vehicleCode}</strong> <code>{v.regNo}</code></td>
+                        <td><span className="badge badge-info">{v.vehicleType}</span> • {v.capacity} seats</td>
+                        <td>{v.assignedRoute || '—'} • {v.assignedDriverName || 'Unassigned'}</td>
+                        <td>{v.nextServiceDate || '—'}</td>
+                        <td><span className={`badge ${v.status === 'Active' ? 'badge-success' : 'badge-warning'}`}>{v.status}</span></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          <div className="grid-2">
+            <div className="card stack">
+              <div className="card-title">Hostels ({(db.hostelBuildings || []).length}) &amp; Rooms ({(db.hostelRooms || []).length})</div>
+              {(db.hostelBuildings || []).length === 0 ? (
+                <EmptyState title="No Hostels Configured" message="Hostel buildings added in Master Portal appear here." />
+              ) : (
+                (db.hostelBuildings || []).map((h) => (
+                  <div key={h.id} className="emp-section">
+                    <strong>{h.name}</strong> <code>{h.code}</code> <span className="badge badge-info">{h.category}</span>
+                    <div className="card-sub">Warden: {h.wardenName || 'Unassigned'} • {(db.hostelRooms || []).filter((r) => r.hostelId === h.id).length} room(s)</div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="card stack">
+              <div className="card-title">Mess Halls ({(db.messHalls || []).length}) &amp; Dept Buildings ({(db.collegeBuildings || []).length})</div>
+              {(db.messHalls || []).map((m) => (
+                <div key={m.id} className="emp-section">
+                  <strong>{m.name}</strong> <span className="badge badge-success">Mess • {m.seatingCapacity} seats</span>
+                  <div className="card-sub">{m.buildingLocation || 'Campus'} • Manager: {m.managerName || '—'}</div>
+                </div>
+              ))}
+              {(db.collegeBuildings || []).map((b) => (
+                <div key={b.id} className="emp-section">
+                  <strong>{b.name}</strong> <code>{b.code}</code> <span className="badge badge-info">{(b.departments || []).join(', ') || 'General'}</span>
+                  <div className="card-sub">{(db.buildingRooms || []).filter((r) => r.buildingId === b.id).length} classrooms/labs • {b.floors} floor(s)</div>
+                </div>
+              ))}
+              {(db.messHalls || []).length === 0 && (db.collegeBuildings || []).length === 0 && (
+                <EmptyState title="No Mess Halls or Dept Buildings Yet" message="Buildings added in Master Portal appear here." />
+              )}
+            </div>
           </div>
         </div>
       )}

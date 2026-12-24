@@ -32,6 +32,7 @@ export default function AccountantPortal() {
     const inst = db.masterSettings.institutionName || 'Campus Institution';
     const html = `
       <div class="doc-box">
+        ${db.masterSettings?.institutionLogoDataUrl ? `<img src="${db.masterSettings.institutionLogoDataUrl}" style="height:46px;object-fit:contain;display:block;margin:0 auto 6px;" />` : ''}
         <h1>${escapeHtml(inst)}</h1>
         <div class="sub">
           <strong>OFFICIAL ${escapeHtml((rec.type || 'RECEIPT').toUpperCase())}</strong> &middot; Academic Year ${escapeHtml(db.masterSettings.academicYear || '')}<br/>

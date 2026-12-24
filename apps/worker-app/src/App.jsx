@@ -69,7 +69,7 @@ function CollegeWorkerWorkspace() {
       : []),
     {
       label: 'Account',
-      items: [{ id: 'profile', label: 'My Profile', icon: User }],
+      items: [{ id: 'profile', label: 'My Profile & GitHub Sync', icon: User }],
     },
   ];
 

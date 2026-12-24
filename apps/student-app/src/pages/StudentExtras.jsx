@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Calendar, MessageSquare, Wallet, Plus, CheckCircle2, Printer, Users } from 'lucide-react';
+import { Calendar, MessageSquare, Wallet, Plus, CheckCircle2, Printer, Users, Send } from 'lucide-react';
 import {
   useCampusStore,
   getFacilityOptions,
@@ -7,6 +7,7 @@ import {
   EmptyState,
   escapeHtml,
   printDocumentHtml,
+  PortalUpdateRequestDesk,
 } from '@campus/shared-core';
 
 export default function StudentExtras() {
@@ -84,6 +85,7 @@ export default function StudentExtras() {
 
     printDocumentHtml(`Fee Statement - ${student.name}`, `
       <div class="doc-box">
+        ${db.masterSettings?.institutionLogoDataUrl ? `<img src="${db.masterSettings.institutionLogoDataUrl}" style="height:46px;object-fit:contain;display:block;margin:0 auto 6px;" />` : ''}
         <h1>${escapeHtml(inst)}</h1>
         <div class="sub"><strong>STUDENT FEE STATEMENT &amp; RECEIPTS</strong> &middot; Academic Year ${escapeHtml(db.masterSettings.academicYear || '')}</div>
         <table>
@@ -117,6 +119,9 @@ export default function StudentExtras() {
         </button>
         <button type="button" className={`tab-btn ${subTab === 'receipts' ? 'active' : ''}`} onClick={() => setSubTab('receipts')}>
           <Wallet size={13} style={{ display: 'inline', marginRight: 5 }} /> Fee Statement &amp; Receipts ({myReceipts.length})
+        </button>
+        <button type="button" className={`tab-btn ${subTab === 'portalReq' ? 'active' : ''}`} onClick={() => setSubTab('portalReq')}>
+          <Send size={13} style={{ display: 'inline', marginRight: 5 }} /> Request Portal Update (To College Admin)
         </button>
       </div>
 
@@ -240,6 +245,8 @@ export default function StudentExtras() {
           )}
         </div>
       )}
+
+      {subTab === 'portalReq' && <PortalUpdateRequestDesk mode="submit-to-college" compact />}
     </div>
   );
 }

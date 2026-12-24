@@ -1,9 +1,16 @@
 import React, { useState } from 'react';
-import { Save, Plus, Trash2, Edit3, Wrench } from 'lucide-react';
-import { useCampusStore, EDUCATION_FIELDS, getTerminology, PageHeader, EmptyState } from '@campus/shared-core';
+import { Save, Plus, Trash2, Edit3, Wrench, Image } from 'lucide-react';
+import {
+  useCampusStore,
+  EDUCATION_FIELDS,
+  getTerminology,
+  PageHeader,
+  EmptyState,
+  FileUploadButton,
+} from '@campus/shared-core';
 
 export default function InstitutionSettings({ onNavigate }) {
-  const { db, updateDb } = useCampusStore();
+  const { db, updateDb, showToast } = useCampusStore();
   const terms = getTerminology(db);
 
   const [form, setForm] = useState({
@@ -11,10 +18,13 @@ export default function InstitutionSettings({ onNavigate }) {
     educationField: db.masterSettings.educationField || 'Engineering',
     terminology: { ...terms },
     semestersText: (db.masterSettings.semesters || []).join(', '),
+    institutionLogoDataUrl: db.masterSettings.institutionLogoDataUrl || '',
+    institutionLogoName: db.masterSettings.institutionLogoName || '',
+    institutionTagline: db.masterSettings.institutionTagline || '',
+    institutionAddress: db.masterSettings.institutionAddress || '',
   });
   const [deptForm, setDeptForm] = useState({ code: '', name: '' });
   const [editDeptId, setEditDeptId] = useState(null);
-
 
   const applyFieldPreset = (fieldKey) => {
     const preset = EDUCATION_FIELDS[fieldKey] || EDUCATION_FIELDS.Engineering;
@@ -34,6 +44,34 @@ export default function InstitutionSettings({ onNavigate }) {
     }));
   };
 
+  const handleLogoUpload = (fileRes) => {
+    setForm((prev) => ({
+      ...prev,
+      institutionLogoDataUrl: fileRes.dataUrl,
+      institutionLogoName: fileRes.name,
+    }));
+    updateDb((prev) => ({
+      ...prev,
+      masterSettings: {
+        ...prev.masterSettings,
+        institutionLogoDataUrl: fileRes.dataUrl,
+        institutionLogoName: fileRes.name,
+      },
+    }), 'College logo uploaded & synced across all 5 portals and PDFs!');
+  };
+
+  const handleRemoveLogo = () => {
+    setForm((prev) => ({ ...prev, institutionLogoDataUrl: '', institutionLogoName: '' }));
+    updateDb((prev) => ({
+      ...prev,
+      masterSettings: {
+        ...prev.masterSettings,
+        institutionLogoDataUrl: '',
+        institutionLogoName: '',
+      },
+    }), 'College logo removed.');
+  };
+
   const saveSettings = (e) => {
     e.preventDefault();
     const semList = form.semestersText.split(',').map((s) => s.trim()).filter(Boolean);
@@ -46,6 +84,10 @@ export default function InstitutionSettings({ onNavigate }) {
         ...prev.masterSettings,
         institutionName: form.institutionName,
         institutionCode: form.institutionCode,
+        institutionLogoDataUrl: form.institutionLogoDataUrl,
+        institutionLogoName: form.institutionLogoName,
+        institutionTagline: form.institutionTagline,
+        institutionAddress: form.institutionAddress,
         educationField: form.educationField,
         terminology: { ...form.terminology },
         semesters: finalSems,
@@ -55,7 +97,7 @@ export default function InstitutionSettings({ onNavigate }) {
         passPercent: Number(form.passPercent) || 40,
         maxMarks: Number(form.maxMarks) || 100,
       },
-    }), 'Institution settings, Education Field & terminology synced across all 4 portals!');
+    }), 'Institution settings, College Logo & terminology synced across all 5 portals!');
   };
 
   const saveDept = (e) => {
@@ -79,14 +121,59 @@ export default function InstitutionSettings({ onNavigate }) {
   return (
     <div className="stack">
       <PageHeader
-        title="Institution, Education Field & Master Rules"
-        subtitle="Configure this platform for Engineering, Medical, Law, Arts/Science/Commerce, Management, Pharmacy/Nursing, or any Custom field."
+        title="Institution, College Logo &amp; Master Rules"
+        subtitle="Upload your College Logo and configure this platform for Engineering, Medical, Law, Arts/Science/Commerce, Management, Pharmacy/Nursing, or any Custom field."
       />
+
+      {/* COLLEGE LOGO & BRANDING CARD */}
+      <div className="card stack">
+        <div className="row">
+          <Image size={17} color="var(--accent)" />
+          <div>
+            <div className="card-title">College / Institution Logo Upload</div>
+            <div className="card-sub">Displayed automatically across all 5 portals (Sidebar, Topbar, Login Screen, Digital ID Cards, Fee Receipts &amp; Report PDFs).</div>
+          </div>
+        </div>
+        <div className="row" style={{ gap: 18, alignItems: 'center' }}>
+          <div className="logo-preview-box">
+            {form.institutionLogoDataUrl ? (
+              <img src={form.institutionLogoDataUrl} alt="College Logo" />
+            ) : (
+              <span>No College<br />Logo Uploaded</span>
+            )}
+          </div>
+          <div className="stack" style={{ flex: 1, minWidth: 220, gap: 10 }}>
+            <div className="row">
+              <FileUploadButton
+                label={form.institutionLogoDataUrl ? 'Replace College Logo (PNG/JPG/WEBP)' : 'Upload College Logo (PNG/JPG/WEBP)'}
+                accept="image/png,image/jpeg,image/webp"
+                onUploaded={handleLogoUpload}
+                onError={(m) => showToast(m, 'error')}
+              />
+              {form.institutionLogoDataUrl && (
+                <button type="button" className="btn btn-sm btn-danger" onClick={handleRemoveLogo}>
+                  <Trash2 size={13} /> Remove Logo
+                </button>
+              )}
+            </div>
+            <div className="grid-2">
+              <div className="field">
+                <label>Institution Motto / Tagline (Optional)</label>
+                <input className="input" placeholder="e.g. Affiliated to VTU • NAAC Accredited" value={form.institutionTagline} onChange={(e) => setForm({ ...form, institutionTagline: e.target.value })} />
+              </div>
+              <div className="field">
+                <label>Campus Address (Shown on Official PDFs)</label>
+                <input className="input" placeholder="e.g. Main Campus Road, City, State - Pincode" value={form.institutionAddress} onChange={(e) => setForm({ ...form, institutionAddress: e.target.value })} />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
 
       <form className="card stack" onSubmit={saveSettings}>
         <div className="card-header" style={{ marginBottom: 0 }}>
           <div className="card-title">Institution Identity &amp; Universal Education Field</div>
-          <button className="btn btn-primary" type="submit"><Save size={15} /> Save &amp; Sync All 4 Portals</button>
+          <button className="btn btn-primary" type="submit"><Save size={15} /> Save &amp; Sync All 5 Portals</button>
         </div>
 
         <div className="grid-3">
@@ -145,7 +232,7 @@ export default function InstitutionSettings({ onNavigate }) {
       </form>
 
       <div className="card stack">
-        <div className="card-title">{terms.deptLabel}s / Streams (Used across all 4 portals)</div>
+        <div className="card-title">{terms.deptLabel}s / Streams (Used across all 5 portals)</div>
         <form className="grid-3" onSubmit={saveDept}>
           <input className="input" placeholder="Code (e.g. CSE / MBBS / LLB / MBA)" value={deptForm.code} onChange={(e) => setDeptForm({ ...deptForm, code: e.target.value })} required />
           <input className="input" placeholder={`Full ${terms.deptLabel} Name`} value={deptForm.name} onChange={(e) => setDeptForm({ ...deptForm, name: e.target.value })} required />
@@ -179,7 +266,7 @@ export default function InstitutionSettings({ onNavigate }) {
 
       <div className="card row" style={{ justifyContent: 'space-between' }}>
         <div>
-          <div className="card-title">All Field, Dropdown, Role &amp; Timetable Customizations</div>
+          <div className="card-title">All Field, Fleet, Building, Dropdown &amp; Role Customizations</div>
           <div className="card-sub">Manage all portal customization buttons in one dedicated place inside Customization Center.</div>
         </div>
         {onNavigate && (

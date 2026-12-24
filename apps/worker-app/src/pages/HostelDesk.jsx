@@ -194,6 +194,43 @@ export default function HostelDesk({ worker }) {
         )}
       </div>
 
+      
+      {/* MANAGED HOSTEL BUILDINGS & ROOMS INVENTORY (FROM MASTER PORTAL) */}
+      {(db.hostelBuildings || []).length > 0 && (
+        <div className="card stack">
+          <div className="card-title">Hostel Buildings &amp; Rooms Occupancy (Synced from Master Portal)</div>
+          <div className="grid-2">
+            {(db.hostelBuildings || [])
+              .filter((h) => !blockFilter || h.name === blockFilter)
+              .map((h) => {
+                const rooms = (db.hostelRooms || []).filter((r) => r.hostelId === h.id);
+                return (
+                  <div key={h.id} className="infra-card">
+                    <div className="row" style={{ justifyContent: 'space-between' }}>
+                      <div><strong>{h.name}</strong> <code>{h.code}</code> <span className="badge badge-info">{h.category}</span></div>
+                      <span className="badge">{rooms.length} Room(s)</span>
+                    </div>
+                    <div className="card-sub">Warden: {h.wardenName || '—'} • {h.floors} floor(s) • {(h.amenities || []).join(', ')}</div>
+                    {rooms.length > 0 && (
+                      <div className="row" style={{ gap: 6 }}>
+                        {rooms.map((rm) => {
+                          const occ = (db.students || []).filter((s) => s.requiresHostel && s.hostelBlock === h.name && (s.hostelRoomNo || '').toUpperCase() === rm.roomNo.toUpperCase()).length;
+                          return (
+                            <span key={rm.id} className="room-chip">
+                              <strong>{rm.roomNo}</strong> ({rm.floor})
+                              <span className={`badge ${occ >= rm.capacity ? 'badge-danger' : 'badge-success'}`}>{occ}/{rm.capacity}</span>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+          </div>
+        </div>
+      )}
+
       {/* RESIDENTS ROSTER & ROOM ALLOTMENT */}
       <div className="card stack">
         <div className="card-header" style={{ marginBottom: 0 }}>

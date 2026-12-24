@@ -244,6 +244,34 @@ export default function MessDesk({ worker }) {
         </div>
       </div>
 
+      
+      {/* MANAGED MESS HALLS & SEATING CAPACITY (FROM MASTER PORTAL) */}
+      {(db.messHalls || []).length > 0 && (
+        <div className="card stack">
+          <div className="card-title">Campus Mess Halls &amp; Capacity (Synced from Master Portal)</div>
+          <div className="grid-2">
+            {(db.messHalls || [])
+              .filter((mh) => !unitFilter || mh.name === unitFilter)
+              .map((mh) => {
+                const count = (db.students || []).filter((s) => s.requiresMess && s.messUnit === mh.name).length;
+                return (
+                  <div key={mh.id} className="infra-card">
+                    <div className="row" style={{ justifyContent: 'space-between' }}>
+                      <div><strong>{mh.name}</strong> <code>{mh.code}</code></div>
+                      <span className="badge badge-success">{count} / {mh.seatingCapacity} Seats</span>
+                    </div>
+                    <div className="card-sub">{mh.buildingLocation || 'Campus'} • Timings: {mh.timings}</div>
+                    <div className="row" style={{ gap: 5 }}>
+                      {(mh.mealTypes || []).map((t) => <span key={t} className="badge badge-info">{t}</span>)}
+                      {(mh.linkedHostels || []).map((lh) => <span key={lh} className="badge">{lh}</span>)}
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
+        </div>
+      )}
+
       {/* MASTER-DEFINED MESS RULES */}
       <div className="card stack">
         <div className="row" style={{ justifyContent: 'space-between' }}>

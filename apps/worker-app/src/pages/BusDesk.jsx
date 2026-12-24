@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Bus, Users, MapPin, ShieldAlert, Plus, Trash2, CheckCircle2 } from 'lucide-react';
+import { Bus, Users, MapPin, ShieldAlert, Plus, Trash2, CheckCircle2, Wrench } from 'lucide-react';
 import {
   useCampusStore,
   getFacilityOptions,
@@ -14,6 +14,34 @@ export default function BusDesk({ worker }) {
   const workerRoles = worker?.roles?.length ? worker.roles : [currentUser?.subRole || 'College Bus Driver'];
 
   const [routeFilter, setRouteFilter] = useState(worker?.assignedBusRoute || '');
+  const [maintForm, setMaintForm] = useState({ vehicleId: '', maintenanceType: facOpts.maintenanceTypes[0] || 'Routine Service', odometerKm: '', notes: '' });
+  const managedBuses = (db.vehicles || []).filter((v) => !/ambulance/i.test(v.vehicleType || ''));
+  const reportBusMaintenance = (e) => {
+    e.preventDefault();
+    const veh = managedBuses.find((v) => v.id === maintForm.vehicleId);
+    if (!veh) return;
+    const entry = {
+      id: `VM-${Date.now().toString().slice(-4)}`,
+      vehicleId: veh.id,
+      vehicleCode: veh.vehicleCode,
+      vehicleRegNo: veh.regNo,
+      vehicleType: veh.vehicleType,
+      date: new Date().toISOString().slice(0, 10),
+      maintenanceType: maintForm.maintenanceType,
+      vendorName: 'Driver Reported',
+      cost: 0,
+      odometerKm: maintForm.odometerKm || veh.odometerKm || '',
+      nextServiceDueDate: '',
+      status: 'Scheduled',
+      notes: maintForm.notes.trim(),
+      loggedBy: `${currentUser.name} (Bus Driver)`,
+    };
+    updateDb((prev) => ({
+      ...prev,
+      vehicleMaintenance: [entry, ...(prev.vehicleMaintenance || [])],
+    }), `Maintenance report sent to Master Portal for ${veh.vehicleCode}!`);
+    setMaintForm((p) => ({ ...p, odometerKm: '', notes: '' }));
+  };
   const [tripForm, setTripForm] = useState({
     date: new Date().toISOString().slice(0, 10),
     route: worker?.assignedBusRoute || facOpts.busRoutes[0] || '',
@@ -142,6 +170,41 @@ export default function BusDesk({ worker }) {
           </div>
         )}
       </div>
+
+      
+      {/* MANAGED BUS FLEET & DRIVER MAINTENANCE REPORT (SYNCED WITH MASTER PORTAL) */}
+      {managedBuses.length > 0 && (
+        <div className="card stack">
+          <div className="row"><Wrench size={16} color="var(--accent)" /><span className="card-title">Assigned Fleet Vehicles &amp; Maintenance Report (Master Synced)</span></div>
+          <div className="grid-2">
+            {managedBuses.map((v) => (
+              <div key={v.id} className="infra-card">
+                <div className="row" style={{ justifyContent: 'space-between' }}>
+                  <div><strong>{v.vehicleCode}</strong> <code>{v.regNo}</code> <span className="badge badge-info">{v.vehicleType}</span></div>
+                  <span className={`badge ${v.status === 'Active' ? 'badge-success' : 'badge-warning'}`}>{v.status}</span>
+                </div>
+                <div className="card-sub">
+                  {v.makeModel || 'Bus'} • {v.capacity} seats • Route: {v.assignedRoute || '—'} • Driver: {v.assignedDriverName || '—'}
+                </div>
+                <div className="card-sub">
+                  Insurance: {v.insuranceExpiry || '—'} • Fitness: {v.fitnessExpiry || '—'} • Next Service: {v.nextServiceDate || '—'}
+                </div>
+              </div>
+            ))}
+          </div>
+          <form className="grid-4" onSubmit={reportBusMaintenance} style={{ paddingTop: 8, borderTop: '1px solid var(--border)' }}>
+            <select className="select" value={maintForm.vehicleId} onChange={(e) => setMaintForm({ ...maintForm, vehicleId: e.target.value })} required>
+              <option value="">Report Issue on Vehicle...</option>
+              {managedBuses.map((v) => <option key={v.id} value={v.id}>{v.vehicleCode} ({v.regNo})</option>)}
+            </select>
+            <select className="select" value={maintForm.maintenanceType} onChange={(e) => setMaintForm({ ...maintForm, maintenanceType: e.target.value })}>
+              {facOpts.maintenanceTypes.map((mt) => <option key={mt} value={mt}>{mt}</option>)}
+            </select>
+            <input className="input" placeholder="Issue details / Odometer..." value={maintForm.notes} onChange={(e) => setMaintForm({ ...maintForm, notes: e.target.value })} required />
+            <button type="submit" className="btn btn-primary"><Wrench size={13} /> Report to Master</button>
+          </form>
+        </div>
+      )}
 
       {/* LOG TRIP & SAFETY CHECK */}
       <form className="card stack" onSubmit={addTrip}>

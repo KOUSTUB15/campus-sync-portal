@@ -203,6 +203,7 @@ export default function ReportsManager() {
 
     return `
       <div class="doc-box">
+        ${db.masterSettings?.institutionLogoDataUrl ? `<img src="${db.masterSettings.institutionLogoDataUrl}" alt="Logo" style="height:48px;object-fit:contain;display:block;margin:0 auto 6px;" />` : ''}
         <h1>${escapeHtml(inst)}</h1>
         <div class="sub">
           <strong>${escapeHtml(reportMeta.title)}</strong> &middot; Academic Year ${escapeHtml(db.masterSettings.academicYear || '')}<br/>
@@ -482,6 +483,9 @@ export default function ReportsManager() {
 
           <div className="pdf-preview-sheet">
             <div className="pdf-preview-header">
+              {db.masterSettings?.institutionLogoDataUrl && (
+                <img src={db.masterSettings.institutionLogoDataUrl} alt="Logo" style={{ height: 46, objectFit: 'contain', margin: '0 auto 6px', display: 'block' }} />
+              )}
               <div className="pdf-preview-inst">{db.masterSettings.institutionName || 'Campus Institution'}</div>
               <div className="pdf-preview-sub">
                 <strong>{reportMeta.title}</strong> &middot; Academic Year {db.masterSettings.academicYear} &middot; {rows.length} Record(s)

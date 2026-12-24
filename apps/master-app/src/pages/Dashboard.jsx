@@ -1,9 +1,22 @@
 import React from 'react';
-import { Users, GraduationCap, Briefcase, HardHat, ExternalLink, Cloud, Layers, Wrench, FileText, MessageSquare } from 'lucide-react';
+import {
+  Users,
+  GraduationCap,
+  Briefcase,
+  HardHat,
+  ExternalLink,
+  Layers,
+  Wrench,
+  FileText,
+  MessageSquare,
+  Bus,
+  Building2,
+  Send,
+} from 'lucide-react';
 import { useCampusStore, PORTAL_CONFIG, getPortalUrl, getTerminology, StatCard, PageHeader, BarChart } from '@campus/shared-core';
 
 export default function Dashboard({ onNavigate }) {
-  const { db, ghConfig } = useCampusStore();
+  const { db } = useCampusStore();
   const terms = getTerminology(db);
   const hodCount = db.teachers.filter((t) => t.designation === 'HOD').length;
   const facCount = db.teachers.filter((t) => t.designation === 'Faculty').length;
@@ -11,6 +24,8 @@ export default function Dashboard({ onNavigate }) {
   const hostelStu = (db.students || []).filter((s) => s.requiresHostel).length;
   const messStu = (db.students || []).filter((s) => s.requiresMess).length;
   const busStu = (db.students || []).filter((s) => s.requiresBus).length;
+  const pendingAdminReqs = (db.portalUpdateRequests || []).filter((r) => r.targetTier === 'master' && /pending|escalated/i.test(r.status)).length;
+  const logoUrl = db.masterSettings?.institutionLogoDataUrl || '';
 
   return (
     <div className="stack">
@@ -19,22 +34,33 @@ export default function Dashboard({ onNavigate }) {
         subtitle={`Field: ${db.masterSettings.educationField || 'Engineering'} • Academic Year ${db.masterSettings.academicYear} • Active ${terms.termLabel}: ${db.masterSettings.activeSemester}`}
         actions={
           <>
+            <button className="btn" onClick={() => onNavigate('vehicles')}><Bus size={15} /> Vehicles &amp; Fleet</button>
+            <button className="btn" onClick={() => onNavigate('buildings')}><Building2 size={15} /> Buildings &amp; Hostels</button>
+            <button className="btn" onClick={() => onNavigate('portal_requests')}><Send size={15} /> Admin Requests {pendingAdminReqs > 0 ? `(${pendingAdminReqs})` : ''}</button>
             <button className="btn" onClick={() => onNavigate('customization')}><Wrench size={15} /> Customization</button>
-            <button className="btn" onClick={() => onNavigate('worker_mgmt')}><HardHat size={15} /> Workers &amp; Rules</button>
-            <button className="btn" onClick={() => onNavigate('command')}><MessageSquare size={15} /> Helpdesk &amp; Events</button>
-            <button className="btn" onClick={() => onNavigate('reports')}><FileText size={15} /> Reports &amp; PDF</button>
-            <button className="btn btn-primary" onClick={() => onNavigate('sync')}>
-              <Cloud size={15} /> {ghConfig.gistId ? 'GitHub Cloud Active' : 'Connect GitHub Sync'}
-            </button>
+            <button className="btn btn-primary" onClick={() => onNavigate('reports')}><FileText size={15} /> Reports &amp; PDF</button>
           </>
         }
       />
 
+      {logoUrl && (
+        <div className="card row" style={{ gap: 14, padding: '12px 16px' }}>
+          <img src={logoUrl} alt="College Logo" className="login-logo-img" />
+          <div>
+            <strong style={{ fontSize: 15 }}>{db.masterSettings.institutionName}</strong>
+            <div className="card-sub">
+              {db.masterSettings.institutionTagline || 'Official Institutional Branding Active Across All 5 Portals'}
+              {db.masterSettings.institutionAddress ? ` • ${db.masterSettings.institutionAddress}` : ''}
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="grid-4">
         <StatCard label="Teachers (HOD + Faculty)" value={db.teachers.length} hint={`${hodCount} HOD • ${facCount} Faculty`} icon={Users} />
         <StatCard label="Students Enrolled" value={db.students.length} hint={`Hostel: ${hostelStu} • Mess: ${messStu} • Bus: ${busStu}`} icon={GraduationCap} />
-        <StatCard label="Office Workers" value={db.officeWorkers.length} hint={`${(db.officeRoles || []).length} custom office roles`} icon={Briefcase} />
-        <StatCard label="College Workers" value={cwCount} hint={`${(db.workerRoles || []).length} roles • ${(db.facilityRules || []).length} rules`} icon={HardHat} />
+        <StatCard label="Fleet &amp; Buildings" value={`${(db.vehicles || []).length} / ${(db.hostelBuildings || []).length + (db.collegeBuildings || []).length}`} hint={`${(db.hostelRooms || []).length} hostel rooms • ${(db.messHalls || []).length} mess halls`} icon={Building2} />
+        <StatCard label="College Workers &amp; Reqs" value={cwCount} hint={`${pendingAdminReqs} pending Master request(s)`} icon={HardHat} />
       </div>
 
       <div className="grid-2">
@@ -55,9 +81,14 @@ export default function Dashboard({ onNavigate }) {
                 </a>
               </div>
             ))}
-            <button className="btn" onClick={() => onNavigate('allops')}>
-              <Layers size={15} /> Open Master All-Portal Control Center
-            </button>
+            <div className="row">
+              <button className="btn" onClick={() => onNavigate('allops')}>
+                <Layers size={15} /> All-Portal Ops
+              </button>
+              <button className="btn" onClick={() => onNavigate('command')}>
+                <MessageSquare size={15} /> Helpdesk &amp; Events
+              </button>
+            </div>
           </div>
         </div>
 
@@ -72,9 +103,9 @@ export default function Dashboard({ onNavigate }) {
               { label: 'Teachers (HOD & Faculty)', value: db.teachers.length },
               { label: 'Office Workers', value: db.officeWorkers.length },
               { label: 'College Workers (Hostel/Mess/Bus/Amb)', value: cwCount },
-              { label: `${terms.subjectLabel}s Allotted`, value: db.subjects.length },
-              { label: 'Library Books (Titles)', value: db.libraryBooks.length },
-              { label: 'Helpdesk Tickets (Open)', value: (db.grievances || []).filter((g) => g.status !== 'Resolved').length },
+              { label: 'Fleet Vehicles', value: (db.vehicles || []).length },
+              { label: 'Hostels, Mess Halls & Dept Buildings', value: (db.hostelBuildings || []).length + (db.messHalls || []).length + (db.collegeBuildings || []).length },
+              { label: 'Portal Update Requests (All)', value: (db.portalUpdateRequests || []).length },
               { label: 'Campus Events & Drives', value: (db.campusEvents || []).length },
             ]}
           />

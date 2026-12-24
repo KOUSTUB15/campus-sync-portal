@@ -75,8 +75,8 @@ function TeacherWorkspace() {
   const navGroups = [
     ...(HOD_TABS.length ? [{ label: 'Department & Batch Control', items: HOD_TABS }] : []),
     ...(FAC_TABS.length ? [{ label: 'Teaching & Academic Work', items: FAC_TABS }] : []),
-    { label: 'Campus & Support', items: [{ id: 'teacher_extras', label: 'Broadcasts, Events & Helpdesk', icon: MessageSquare }] },
-    { label: 'Account', items: [{ id: 'profile', label: 'My Profile', icon: User }] },
+    { label: 'Campus & Support', items: [{ id: 'teacher_extras', label: 'Broadcasts, Requests & Buildings', icon: MessageSquare }] },
+    { label: 'Account', items: [{ id: 'profile', label: 'My Profile & GitHub Sync', icon: User }] },
   ];
 
   const hasHodAuthority = HOD_TABS.length > 0;

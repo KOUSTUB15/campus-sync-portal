@@ -33,6 +33,14 @@ const FACILITY_CUSTOM_FIELDS = [
   { key: 'ruleDomains', label: 'Rule Categories / Domains' },
   { key: 'grievanceCategories', label: 'Helpdesk / Grievance Categories' },
   { key: 'eventCategories', label: 'Campus Event Categories' },
+  { key: 'vehicleTypes', label: 'Vehicle Types (Bus / Ambulance / Van)' },
+  { key: 'fuelTypes', label: 'Vehicle Fuel Types' },
+  { key: 'maintenanceTypes', label: 'Vehicle Maintenance Types' },
+  { key: 'vehicleStatuses', label: 'Vehicle Statuses' },
+  { key: 'buildingTypes', label: 'College Building Types' },
+  { key: 'spaceTypes', label: 'Classroom / Lab / Space Types' },
+  { key: 'buildingAmenities', label: 'Building & Hostel Amenities' },
+  { key: 'requestCategories', label: 'Portal Update Request Categories' },
 ];
 
 export default function CustomizationCenter() {

@@ -58,6 +58,7 @@ export default function AmbulanceDesk({ worker }) {
   };
 
   const logs = db.ambulanceLogs || [];
+  const managedAmbulances = (db.vehicles || []).filter((v) => /ambulance/i.test(v.vehicleType || ''));
 
   return (
     <div className="stack">
@@ -95,6 +96,25 @@ export default function AmbulanceDesk({ worker }) {
           </div>
         )}
       </div>
+
+      
+      {managedAmbulances.length > 0 && (
+        <div className="card stack">
+          <div className="card-title">Registered Campus Ambulance Fleet (Synced from Master Portal)</div>
+          <div className="grid-2">
+            {managedAmbulances.map((v) => (
+              <div key={v.id} className="infra-card">
+                <div className="row" style={{ justifyContent: 'space-between' }}>
+                  <div><strong>{v.vehicleCode}</strong> <code>{v.regNo}</code></div>
+                  <span className={`badge ${v.status === 'Active' ? 'badge-success' : 'badge-warning'}`}>{v.status}</span>
+                </div>
+                <div className="card-sub">{v.makeModel || 'Ambulance'} • Driver: {v.assignedDriverName || 'On-Call'} • Next Service: {v.nextServiceDate || '—'}</div>
+                {v.notes && <div className="card-sub">Gear: {v.notes}</div>}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* LOG DISPATCH OR READINESS CHECK */}
       <form className="card stack" onSubmit={addLog}>

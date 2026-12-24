@@ -17,6 +17,7 @@ import {
   EmptyState,
   escapeHtml,
   printDocumentHtml,
+  PortalUpdateRequestDesk,
 } from '@campus/shared-core';
 
 export default function WorkerDutiesRules({ worker }) {
@@ -182,6 +183,9 @@ export default function WorkerDutiesRules({ worker }) {
         <button type="button" className={`tab-btn ${subTab === 'tickets' ? 'active' : ''}`} onClick={() => setSubTab('tickets')}>
           Facility Helpdesk Tickets ({facilityTickets.length})
         </button>
+        <button type="button" className={`tab-btn ${subTab === 'portalReq' ? 'active' : ''}`} onClick={() => setSubTab('portalReq')}>
+          Request Portal Update (To College Admin)
+        </button>
       </div>
 
       {subTab === 'duties' && (
@@ -338,6 +342,8 @@ export default function WorkerDutiesRules({ worker }) {
           )}
         </div>
       )}
+
+      {subTab === 'portalReq' && <PortalUpdateRequestDesk mode="submit-to-college" compact />}
     </div>
   );
 }

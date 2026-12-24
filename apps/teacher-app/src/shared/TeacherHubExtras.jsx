@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Bell, Calendar, MessageSquare, Plus, CheckCircle2, Users } from 'lucide-react';
+import { Bell, Calendar, MessageSquare, Plus, CheckCircle2, Users, Building2, Send } from 'lucide-react';
 import {
   useCampusStore,
   getFacilityOptions,
   getTerminology,
   PageHeader,
   EmptyState,
+  PortalUpdateRequestDesk,
 } from '@campus/shared-core';
 
 export default function TeacherHubExtras() {
@@ -106,6 +107,12 @@ export default function TeacherHubExtras() {
         </button>
         <button type="button" className={`tab-btn ${subTab === 'helpdesk' ? 'active' : ''}`} onClick={() => setSubTab('helpdesk')}>
           <MessageSquare size={13} style={{ display: 'inline', marginRight: 5 }} /> Helpdesk &amp; Lab Support ({myTickets.length})
+        </button>
+        <button type="button" className={`tab-btn ${subTab === 'portalReq' ? 'active' : ''}`} onClick={() => setSubTab('portalReq')}>
+          <Send size={13} style={{ display: 'inline', marginRight: 5 }} /> Request Portal Update (To College Admin)
+        </button>
+        <button type="button" className={`tab-btn ${subTab === 'buildings' ? 'active' : ''}`} onClick={() => setSubTab('buildings')}>
+          <Building2 size={13} style={{ display: 'inline', marginRight: 5 }} /> {terms.deptLabel} Buildings &amp; Labs ({(db.collegeBuildings || []).length})
         </button>
       </div>
 
@@ -231,6 +238,41 @@ export default function TeacherHubExtras() {
               ))
             )}
           </div>
+        </div>
+      )}
+
+      {subTab === 'portalReq' && <PortalUpdateRequestDesk mode="submit-to-college" compact />}
+
+      {subTab === 'buildings' && (
+        <div className="card stack">
+          <div className="card-title">College Buildings, Classrooms &amp; {terms.practicalLabel}s (Synced from Master Portal)</div>
+          {(db.collegeBuildings || []).length === 0 ? (
+            <EmptyState title="No College Buildings Added Yet" message="Department buildings, classrooms & labs added in Master Portal appear here." />
+          ) : (
+            <div className="stack">
+              {(db.collegeBuildings || []).map((b) => {
+                const rooms = (db.buildingRooms || []).filter((r) => r.buildingId === b.id);
+                return (
+                  <div key={b.id} className="infra-card">
+                    <div className="row" style={{ justifyContent: 'space-between' }}>
+                      <div><strong>{b.name}</strong> <code>{b.code}</code> <span className="badge badge-info">{b.buildingType}</span></div>
+                      <span className="badge">{(b.departments || []).join(', ') || 'All Depts'}</span>
+                    </div>
+                    <div className="card-sub">Floors: {b.floors} • In-Charge: {b.inchargeName || '—'}</div>
+                    {rooms.length > 0 && (
+                      <div className="row" style={{ gap: 6 }}>
+                        {rooms.map((sp) => (
+                          <span key={sp.id} className="room-chip">
+                            <strong>{sp.roomNo}</strong> {sp.name} <span className="badge badge-info">{sp.spaceType}</span> ({sp.capacity} seats)
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -17,6 +17,19 @@ export default function CampusServices() {
 
   if (!student) return null;
 
+  const myDeptBuildings = (db.collegeBuildings || []).filter(
+    (b) => !(b.departments || []).length || (b.departments || []).includes(student.dept)
+  );
+  const myAllottedVehicle = (db.vehicles || []).find(
+    (v) =>
+      (student.busVehicle && (`${v.vehicleCode} (${v.regNo})` === student.busVehicle || v.vehicleCode === student.busVehicle)) ||
+      (student.busRoute && v.assignedRoute === student.busRoute)
+  );
+  const myHostelRoomInfo = (db.hostelRooms || []).find(
+    (r) => r.hostelName === student.hostelBlock && (r.roomNo || '').toUpperCase() === (student.hostelRoomNo || '').toUpperCase()
+  );
+  const myMessHallInfo = (db.messHalls || []).find((m) => m.name === student.messUnit);
+
   const myWardens = (db.collegeWorkers || []).filter(
     (w) =>
       (w.roles || [w.role]).some((r) => /hostel/i.test(r || '')) &&
@@ -91,7 +104,8 @@ export default function CampusServices() {
             <div className="stack" style={{ gap: 6, fontSize: 13 }}>
               <div><strong>Block:</strong> {student.hostelBlock || 'Assigned by Warden'}</div>
               <div><strong>Room Type:</strong> {student.hostelRoomType || '—'}</div>
-              <div><strong>Room / Bed No.:</strong> <code>{student.hostelRoomNo || 'Pending room assignment'}</code></div>
+              <div><strong>Room / Bed No.:</strong> <code>{student.hostelRoomNo || 'Pending room assignment'}</code> {myHostelRoomInfo ? `(${myHostelRoomInfo.floor} • ${myHostelRoomInfo.capacity} beds)` : ''}</div>
+              {myHostelRoomInfo?.amenities && <div className="card-sub">Room Amenities: {myHostelRoomInfo.amenities}</div>}
               {myWardens.length > 0 && (
                 <div className="card-sub">
                   <strong>Warden / Hostel Staff:</strong> {myWardens.map((w) => `${w.name} (${w.phone})`).join(', ')}
@@ -114,6 +128,7 @@ export default function CampusServices() {
               <div><strong>Mess Unit:</strong> {student.messUnit || 'Main Campus Mess'}</div>
               <div><strong>Plan:</strong> {student.messPlan || 'Full Meal Plan'}</div>
               <div><strong>Diet Preference:</strong> <span className="badge badge-info">{student.mealPreference || 'Pure Veg'}</span></div>
+              {myMessHallInfo && <div className="card-sub">{myMessHallInfo.buildingLocation || 'Campus'} • Timings: {myMessHallInfo.timings}</div>}
               {student.messDietaryNotes && <div className="card-sub"><strong>Notes:</strong> {student.messDietaryNotes}</div>}
             </div>
           ) : (
@@ -133,6 +148,7 @@ export default function CampusServices() {
               <div><strong>Vehicle No.:</strong> <code>{student.busVehicle || '—'}</code></div>
               <div><strong>Boarding Stop:</strong> {student.busStop || '—'}</div>
               <div><strong>Bus Pass No.:</strong> <code>{student.busPassNo || 'Standard Pass'}</code></div>
+              {myAllottedVehicle && <div className="card-sub">Fleet: <strong>{myAllottedVehicle.regNo}</strong> ({myAllottedVehicle.makeModel || myAllottedVehicle.vehicleType}) • Status: <span className="badge badge-success">{myAllottedVehicle.status}</span></div>}
               {myBusDrivers.length > 0 && (
                 <div className="card-sub">
                   <strong>Driver:</strong> {myBusDrivers.map((d) => `${d.name} (${d.phone})`).join(', ')}
@@ -260,6 +276,36 @@ export default function CampusServices() {
           )}
         </div>
       </div>
+
+      {/* DEPARTMENT COLLEGE BUILDINGS, CLASSROOMS & LABS (FROM MASTER PORTAL) */}
+      {myDeptBuildings.length > 0 && (
+        <div className="card stack">
+          <div className="row"><Building2 size={16} color="var(--accent)" /><span className="card-title">My Department College Buildings, Classrooms &amp; Labs</span></div>
+          <div className="grid-2">
+            {myDeptBuildings.map((b) => {
+              const rooms = (db.buildingRooms || []).filter((r) => r.buildingId === b.id);
+              return (
+                <div key={b.id} className="infra-card">
+                  <div className="row" style={{ justifyContent: 'space-between' }}>
+                    <strong>{b.name} ({b.code})</strong>
+                    <span className="badge badge-info">{b.buildingType}</span>
+                  </div>
+                  <div className="card-sub">Floors: {b.floors} • In-Charge: {b.inchargeName || '—'}</div>
+                  {rooms.length > 0 && (
+                    <div className="row" style={{ gap: 5 }}>
+                      {rooms.map((sp) => (
+                        <span key={sp.id} className="room-chip">
+                          <strong>{sp.roomNo}</strong> {sp.name} ({sp.floor})
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
