@@ -31,6 +31,8 @@ const FACILITY_CUSTOM_FIELDS = [
   { key: 'ambulanceVehicles', label: 'Ambulance Vehicles' },
   { key: 'workerShifts', label: 'Worker Duty Shifts' },
   { key: 'ruleDomains', label: 'Rule Categories / Domains' },
+  { key: 'grievanceCategories', label: 'Helpdesk / Grievance Categories' },
+  { key: 'eventCategories', label: 'Campus Event Categories' },
 ];
 
 export default function CustomizationCenter() {

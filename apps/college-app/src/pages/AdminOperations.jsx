@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Plus, Edit3, Trash2, Calendar, Users, BookOpen, ClipboardList, Award } from 'lucide-react';
-import { useCampusStore, PageHeader, EmptyState } from '@campus/shared-core';
+import { Plus, Edit3, Trash2, Calendar, Users, BookOpen, ClipboardList, Award, Printer, CheckCircle2 } from 'lucide-react';
+import { useCampusStore, getFacilityOptions, PageHeader, EmptyState, escapeHtml, printDocumentHtml } from '@campus/shared-core';
 
 export default function AdminOperations() {
   const { db, updateDb, currentUser } = useCampusStore();
@@ -23,6 +23,83 @@ export default function AdminOperations() {
 
   // Peon / Office task assignment
   const [taskForm, setTaskForm] = useState({ title: '', assignedToId: '', priority: 'Medium', dueDate: '', location: '', notes: '' });
+
+  const facOpts = getFacilityOptions(db);
+  const [replyDrafts, setReplyDrafts] = useState({});
+  const [visForm, setVisForm] = useState({ visitorName: '', phone: '', purpose: '', whomToMeet: '', vehicleNo: '', idProof: '' });
+  const [evForm, setEvForm] = useState({ title: '', category: facOpts.eventCategories[0] || 'Workshop / Seminar', date: new Date().toISOString().slice(0, 10), time: '10:00', venue: '', description: '' });
+
+  const resolveTicket = (id, status) => {
+    const reply = (replyDrafts[id] || '').trim();
+    updateDb((prev) => ({
+      ...prev,
+      grievances: (prev.grievances || []).map((g) =>
+        g.id === id ? { ...g, status, resolutionNotes: reply || g.resolutionNotes || '', handledBy: currentUser?.name || 'College Office', updatedAt: new Date().toLocaleString() } : g
+      ),
+    }), `Ticket marked "${status}"!`);
+  };
+
+  const addVisitor = (e) => {
+    e.preventDefault();
+    if (!visForm.visitorName.trim()) return;
+    const entry = {
+      id: `VIS-${Date.now().toString().slice(-4)}`,
+      passNo: `VP-${Date.now().toString().slice(-5)}`,
+      date: new Date().toISOString().slice(0, 10),
+      checkInTime: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      checkOutTime: '',
+      loggedBy: currentUser?.name || 'College Office',
+      ...visForm,
+    };
+    updateDb((prev) => ({ ...prev, visitorLogs: [entry, ...(prev.visitorLogs || [])] }), `Visitor Pass ${entry.passNo} issued!`);
+    setVisForm({ visitorName: '', phone: '', purpose: '', whomToMeet: '', vehicleNo: '', idProof: '' });
+  };
+
+  const checkoutVisitor = (id) => {
+    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    updateDb((prev) => ({
+      ...prev,
+      visitorLogs: (prev.visitorLogs || []).map((v) => (v.id === id ? { ...v, checkOutTime: nowTime } : v)),
+    }), 'Visitor checked out.');
+  };
+
+  const printVisitorPass = (v) => {
+    const inst = db.masterSettings.institutionName || 'Campus Institution';
+    printDocumentHtml(`Visitor Pass ${v.passNo}`, `
+      <div class="doc-box" style="max-width:460px;">
+        <h1>${escapeHtml(inst)}</h1>
+        <div class="sub"><strong>CAMPUS VISITOR GATE PASS</strong> &middot; Pass No: <strong>${escapeHtml(v.passNo)}</strong></div>
+        <table>
+          <tbody>
+            <tr><th>Visitor Name</th><td><strong>${escapeHtml(v.visitorName)}</strong></td></tr>
+            <tr><th>Phone / ID Proof</th><td>${escapeHtml(v.phone || '—')} &middot; ${escapeHtml(v.idProof || '—')}</td></tr>
+            <tr><th>Purpose</th><td>${escapeHtml(v.purpose || 'Official Visit')}</td></tr>
+            <tr><th>Whom to Meet</th><td>${escapeHtml(v.whomToMeet || 'Office')}</td></tr>
+            <tr><th>Vehicle No</th><td>${escapeHtml(v.vehicleNo || 'On Foot')}</td></tr>
+            <tr><th>Date &amp; Time In</th><td>${escapeHtml(v.date)} &middot; ${escapeHtml(v.checkInTime)}</td></tr>
+          </tbody>
+        </table>
+      </div>
+    `);
+  };
+
+  const publishEvent = (e) => {
+    e.preventDefault();
+    if (!evForm.title.trim()) return;
+    const rec = {
+      id: `EVT-${Date.now().toString().slice(-4)}`,
+      ...evForm,
+      audience: 'All Portals',
+      dept: '',
+      organizer: currentUser?.name || 'College Administration',
+      registrations: [],
+      registrationOpen: true,
+      createdAt: new Date().toISOString().slice(0, 10),
+    };
+    updateDb((prev) => ({ ...prev, campusEvents: [rec, ...(prev.campusEvents || [])] }), `Event "${rec.title}" published!`);
+    setEvForm((p) => ({ ...p, title: '', venue: '', description: '' }));
+  };
+
 
   const saveSubject = (e) => {
     e.preventDefault();
@@ -91,6 +168,8 @@ export default function AdminOperations() {
         <button className={`tab-btn ${subTab === 'calendar' ? 'active' : ''}`} onClick={() => setSubTab('calendar')}>Whole Semester Calendar ({db.semesterCalendar.length})</button>
         <button className={`tab-btn ${subTab === 'tasks' ? 'active' : ''}`} onClick={() => setSubTab('tasks')}>Assign Peon / Staff Tasks</button>
         <button className={`tab-btn ${subTab === 'research' ? 'active' : ''}`} onClick={() => setSubTab('research')}>Faculty Research ({db.researchPapers.length})</button>
+        <button className={`tab-btn ${subTab === 'helpdesk_gate' ? 'active' : ''}`} onClick={() => setSubTab('helpdesk_gate')}>Helpdesk &amp; Visitor Pass ({(db.grievances || []).length})</button>
+        <button className={`tab-btn ${subTab === 'events' ? 'active' : ''}`} onClick={() => setSubTab('events')}>Events &amp; Placements ({(db.campusEvents || []).length})</button>
       </div>
 
       {subTab === 'subjects' && (
@@ -303,6 +382,116 @@ export default function AdminOperations() {
               </table>
             </div>
           )}
+        </div>
+      )}
+
+      {subTab === 'helpdesk_gate' && (
+        <div className="stack">
+          <div className="card stack">
+            <div className="card-title">Helpdesk &amp; Grievance Desk ({(db.grievances || []).length})</div>
+            {(db.grievances || []).length === 0 ? (
+              <EmptyState title="No Tickets Raised Yet" message="Student, Teacher, and Worker grievances appear here for office resolution." />
+            ) : (
+              <div className="stack">
+                {(db.grievances || []).map((t) => (
+                  <div key={t.id} className="ticket-row-card">
+                    <div className="row" style={{ justifyContent: 'space-between' }}>
+                      <div className="row">
+                        <code>{t.id}</code>
+                        <strong>{t.subject}</strong>
+                        <span className="badge badge-info">{t.category}</span>
+                      </div>
+                      <span className={`badge ${t.status === 'Resolved' ? 'badge-success' : 'badge-warning'}`}>{t.status || 'Open'}</span>
+                    </div>
+                    <div className="card-sub">By {t.raisedByName} ({t.raisedByRole}) • {t.createdAt}</div>
+                    <div style={{ fontSize: 13 }}>{t.description}</div>
+                    <div className="custom-input-row">
+                      <input className="input" placeholder="Office remarks / resolution..." value={replyDrafts[t.id] ?? ''} onChange={(e) => setReplyDrafts((p) => ({ ...p, [t.id]: e.target.value }))} />
+                      <button type="button" className="btn btn-sm" onClick={() => resolveTicket(t.id, 'In Progress')}>In Progress</button>
+                      <button type="button" className="btn btn-sm btn-primary" onClick={() => resolveTicket(t.id, 'Resolved')}><CheckCircle2 size={13} /> Resolve</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <form className="card stack" onSubmit={addVisitor}>
+            <div className="card-title">Issue Campus / Office Visitor Gate Pass</div>
+            <div className="grid-3">
+              <input className="input" placeholder="Visitor Full Name *" value={visForm.visitorName} onChange={(e) => setVisForm({ ...visForm, visitorName: e.target.value })} required />
+              <input className="input" placeholder="Mobile Number" value={visForm.phone} onChange={(e) => setVisForm({ ...visForm, phone: e.target.value })} />
+              <input className="input" placeholder="Purpose of Visit *" value={visForm.purpose} onChange={(e) => setVisForm({ ...visForm, purpose: e.target.value })} required />
+              <input className="input" placeholder="Whom to Meet (Dept / Office)" value={visForm.whomToMeet} onChange={(e) => setVisForm({ ...visForm, whomToMeet: e.target.value })} />
+              <input className="input" placeholder="Vehicle Number (optional)" value={visForm.vehicleNo} onChange={(e) => setVisForm({ ...visForm, vehicleNo: e.target.value })} />
+              <input className="input" placeholder="ID Proof (Aadhaar / DL)" value={visForm.idProof} onChange={(e) => setVisForm({ ...visForm, idProof: e.target.value })} />
+            </div>
+            <div><button type="submit" className="btn btn-primary"><Plus size={14} /> Check-In Visitor &amp; Issue Pass</button></div>
+          </form>
+
+          {(db.visitorLogs || []).length > 0 && (
+            <div className="card">
+              <div className="table-wrap">
+                <table>
+                  <thead><tr><th>Pass</th><th>Visitor</th><th>Purpose &amp; Host</th><th>In / Out</th><th>Actions</th></tr></thead>
+                  <tbody>
+                    {(db.visitorLogs || []).map((v) => (
+                      <tr key={v.id}>
+                        <td><code>{v.passNo}</code><div className="card-sub">{v.date}</div></td>
+                        <td><strong>{v.visitorName}</strong><div className="card-sub">{v.phone || '—'}</div></td>
+                        <td>{v.purpose}<div className="card-sub">{v.whomToMeet || 'Office'}</div></td>
+                        <td>In: {v.checkInTime} {v.checkOutTime ? `• Out: ${v.checkOutTime}` : ''}</td>
+                        <td className="row">
+                          <button type="button" className="btn btn-sm" onClick={() => printVisitorPass(v)}><Printer size={13} /> Pass</button>
+                          {!v.checkOutTime && <button type="button" className="btn btn-sm btn-primary" onClick={() => checkoutVisitor(v.id)}>Check Out</button>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {subTab === 'events' && (
+        <div className="stack">
+          <form className="card stack" onSubmit={publishEvent}>
+            <div className="card-title">Publish Campus Event / Placement Drive</div>
+            <div className="grid-3">
+              <input className="input" placeholder="Event / Drive Title *" value={evForm.title} onChange={(e) => setEvForm({ ...evForm, title: e.target.value })} required />
+              <select className="select" value={evForm.category} onChange={(e) => setEvForm({ ...evForm, category: e.target.value })}>
+                {facOpts.eventCategories.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+              <input type="date" className="input" value={evForm.date} onChange={(e) => setEvForm({ ...evForm, date: e.target.value })} required />
+              <input type="time" className="input" value={evForm.time} onChange={(e) => setEvForm({ ...evForm, time: e.target.value })} />
+              <input className="input" placeholder="Venue / Hall" value={evForm.venue} onChange={(e) => setEvForm({ ...evForm, venue: e.target.value })} />
+              <input className="input" placeholder="Short details / eligibility" value={evForm.description} onChange={(e) => setEvForm({ ...evForm, description: e.target.value })} />
+            </div>
+            <div><button type="submit" className="btn btn-primary"><Plus size={14} /> Publish Event</button></div>
+          </form>
+
+          <div className="card stack">
+            <div className="card-title">Active Campus Events ({(db.campusEvents || []).length})</div>
+            {(db.campusEvents || []).length === 0 ? (
+              <EmptyState title="No Events Published" message="Publish workshops, seminars, or placement drives above." />
+            ) : (
+              <div className="grid-2">
+                {(db.campusEvents || []).map((ev) => (
+                  <div key={ev.id} className="event-card">
+                    <div className="row" style={{ justifyContent: 'space-between' }}>
+                      <span className="badge badge-info">{ev.category}</span>
+                      <span className="badge badge-success">{(ev.registrations || []).length} Registered</span>
+                    </div>
+                    <strong>{ev.title}</strong>
+                    <div className="card-sub">{ev.date} {ev.time ? `• ${ev.time}` : ''} • {ev.venue || 'Campus'}</div>
+                    {ev.description && <div style={{ fontSize: 13 }}>{ev.description}</div>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>

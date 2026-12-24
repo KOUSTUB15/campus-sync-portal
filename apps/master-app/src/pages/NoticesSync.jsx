@@ -18,7 +18,7 @@ export default function NoticesSync() {
         postedBy: 'Master Control',
         date: new Date().toISOString().slice(0, 10),
       }, ...prev.globalNotices],
-    }), 'Global notice published to all 4 portals!');
+    }), 'Global notice published to all 5 portals!');
     setNotice({ title: '', body: '', audience: 'All Portals', priority: 'High' });
   };
 
@@ -86,7 +86,7 @@ export default function NoticesSync() {
           </div>
           <div style={{ marginTop: 'auto', paddingTop: 12, borderTop: '1px solid var(--border)' }}>
             <button className="btn btn-danger" onClick={() => setResetOpen(true)}>
-              <RotateCcw size={15} /> Reset All 4 Portals (Clear All Data)
+              <RotateCcw size={15} /> Reset All 5 Portals (Clear All Data)
             </button>
           </div>
         </div>

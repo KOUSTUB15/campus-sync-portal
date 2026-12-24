@@ -7,6 +7,7 @@ import {
   Users,
   Briefcase,
   HardHat,
+  MessageSquare,
   Layers,
   FileText,
   BookOpen,
@@ -20,6 +21,7 @@ import CustomizationCenter from './pages/CustomizationCenter.jsx';
 import PeopleManager from './pages/PeopleManager.jsx';
 import OfficeRolesManager from './pages/OfficeRolesManager.jsx';
 import WorkerRolesRulesManager from './pages/WorkerRolesRulesManager.jsx';
+import CampusCommandHub from './pages/CampusCommandHub.jsx';
 import MasterAllOps from './pages/MasterAllOps.jsx';
 import ReportsManager from './pages/ReportsManager.jsx';
 import LibraryMaster from './pages/LibraryMaster.jsx';
@@ -49,6 +51,7 @@ function MasterWorkspace() {
         { id: 'people', label: 'Students, Teachers & Workers', icon: Users, badge: db.users.length },
         { id: 'roles', label: 'Office & Teacher Roles', icon: Briefcase, badge: (db.officeRoles || []).length + (db.teacherRoles || []).length },
         { id: 'worker_mgmt', label: 'College Workers & Rules', icon: HardHat, badge: (db.collegeWorkers || []).length },
+        { id: 'command', label: 'Helpdesk, Events & Gate', icon: MessageSquare, badge: (db.grievances || []).filter((g) => g.status !== 'Resolved').length },
         { id: 'allops', label: 'All-Portal Operations', icon: Layers },
         { id: 'reports', label: 'Reports & PDF View', icon: FileText },
         { id: 'library', label: 'Library Available Books', icon: BookOpen },
@@ -71,6 +74,7 @@ function MasterWorkspace() {
       {tab === 'people' && <PeopleManager />}
       {tab === 'roles' && <OfficeRolesManager />}
       {tab === 'worker_mgmt' && <WorkerRolesRulesManager />}
+      {tab === 'command' && <CampusCommandHub />}
       {tab === 'allops' && <MasterAllOps />}
       {tab === 'reports' && <ReportsManager />}
       {tab === 'library' && <LibraryMaster />}

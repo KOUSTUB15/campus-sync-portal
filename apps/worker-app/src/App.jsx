@@ -54,10 +54,10 @@ function CollegeWorkerWorkspace() {
     { id: 'worker_mess', label: 'Mess Desk (Requirement-Based)', icon: Utensils, badge: messCount },
     { id: 'worker_bus', label: 'College Bus & Trips', icon: Bus, badge: busCount },
     { id: 'worker_ambulance', label: 'Ambulance & Emergency', icon: Ambulance },
-    { id: 'worker_tasks', label: 'My Duties & Master Rules', icon: ClipboardCheck, badge: pendingTasks },
+    { id: 'worker_tasks', label: 'Duties, Shift, Gate & Rules', icon: ClipboardCheck, badge: pendingTasks },
   ];
 
-  const visibleTabs = MODULE_TABS.filter((m) => allowedModules.includes(m.id));
+  const visibleTabs = MODULE_TABS.filter((m) => allowedModules.includes(m.id) || m.id === 'worker_tasks');
   const defaultTab = visibleTabs[0]?.id || 'profile';
   const activeTab = (tab && (tab === 'profile' || visibleTabs.some((t) => t.id === tab))) ? tab : defaultTab;
 

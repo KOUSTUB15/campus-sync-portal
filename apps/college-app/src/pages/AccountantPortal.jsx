@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Wallet, Plus, Trash2, Download } from 'lucide-react';
-import { useCampusStore, StatCard, PageHeader, EmptyState, exportToCSV } from '@campus/shared-core';
+import { Wallet, Plus, Trash2, Download, Printer } from 'lucide-react';
+import { useCampusStore, StatCard, PageHeader, EmptyState, exportToCSV, escapeHtml, printDocumentHtml } from '@campus/shared-core';
 
 export default function AccountantPortal() {
   const { db, updateDb, currentUser } = useCampusStore();
   const [form, setForm] = useState({ type: 'Fee Receipt', refName: '', usnOrId: '', amount: '', date: new Date().toISOString().slice(0, 10), mode: 'UPI', receiptNo: '', notes: '' });
+  const [onlyPending, setOnlyPending] = useState(false);
 
   const addRecord = (e) => {
     e.preventDefault();
@@ -24,6 +25,36 @@ export default function AccountantPortal() {
         : prev.students,
     }), `${form.type} recorded!`);
     setForm({ ...form, refName: '', usnOrId: '', amount: '', receiptNo: '', notes: '' });
+  };
+
+
+  const printReceipt = (rec) => {
+    const inst = db.masterSettings.institutionName || 'Campus Institution';
+    const html = `
+      <div class="doc-box">
+        <h1>${escapeHtml(inst)}</h1>
+        <div class="sub">
+          <strong>OFFICIAL ${escapeHtml((rec.type || 'RECEIPT').toUpperCase())}</strong> &middot; Academic Year ${escapeHtml(db.masterSettings.academicYear || '')}<br/>
+          Receipt / Voucher No: <strong>${escapeHtml(rec.receiptNo)}</strong> &middot; Date: ${escapeHtml(rec.date)}
+        </div>
+        <table>
+          <tbody>
+            <tr><th style="width:35%;">Payee / Student / Staff Name</th><td><strong>${escapeHtml(rec.refName)}</strong></td></tr>
+            <tr><th>ID / USN</th><td>${escapeHtml(rec.usnOrId || '—')}</td></tr>
+            <tr><th>Transaction Type</th><td>${escapeHtml(rec.type)}</td></tr>
+            <tr><th>Payment Mode</th><td>${escapeHtml(rec.mode)}</td></tr>
+            <tr><th>Amount</th><td><strong style="font-size:15px;">₹${Number(rec.amount || 0).toLocaleString()}</strong></td></tr>
+            <tr><th>Remarks / Notes</th><td>${escapeHtml(rec.notes || '—')}</td></tr>
+            <tr><th>Recorded By</th><td>${escapeHtml(rec.createdBy || 'Accounts Desk')}</td></tr>
+          </tbody>
+        </table>
+        <div style="margin-top:34px;display:flex;justify-content:space-between;font-size:12px;">
+          <span>Payee Signature</span>
+          <span>Authorized Accountant / Seal</span>
+        </div>
+      </div>
+    `;
+    printDocumentHtml(`${rec.type} - ${rec.receiptNo}`, html);
   };
 
   const totalCollected = db.financeRecords.filter((f) => f.type === 'Fee Receipt').reduce((a, f) => a + Number(f.amount || 0), 0);
@@ -71,7 +102,12 @@ export default function AccountantPortal() {
 
       <div className="grid-2">
         <div className="card">
-          <div className="card-title" style={{ marginBottom: 12 }}>Student Fee Status</div>
+          <div className="row" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
+            <div className="card-title">Student Fee Status</div>
+            <button type="button" className={`btn btn-sm ${onlyPending ? 'btn-primary' : ''}`} onClick={() => setOnlyPending((p) => !p)}>
+              {onlyPending ? `Pending Only (${pendingFeeStudents.length})` : `Show Pending Only (${pendingFeeStudents.length})`}
+            </button>
+          </div>
           {db.students.length === 0 ? (
             <EmptyState title="No Students Admitted" message="Admitted students will appear here for fee tracking." />
           ) : (
@@ -79,7 +115,7 @@ export default function AccountantPortal() {
               <table>
                 <thead><tr><th>USN</th><th>Name</th><th>Total Fee</th><th>Paid</th><th>Balance</th></tr></thead>
                 <tbody>
-                  {db.students.map((s) => {
+                  {(onlyPending ? pendingFeeStudents : db.students).map((s) => {
                     const bal = (Number(s.feeTotal) || 0) - (Number(s.feePaid) || 0);
                     return (
                       <tr key={s.usn}>
@@ -112,7 +148,10 @@ export default function AccountantPortal() {
                       <td><span className="badge">{f.type}</span></td>
                       <td><strong>{f.refName}</strong><div className="card-sub">{f.mode}</div></td>
                       <td><strong>₹{Number(f.amount).toLocaleString()}</strong></td>
-                      <td><button className="btn btn-sm btn-danger" onClick={() => updateDb((prev) => ({ ...prev, financeRecords: prev.financeRecords.filter((x) => x.id !== f.id) }), 'Transaction deleted')}><Trash2 size={13} /></button></td>
+                      <td className="row">
+                        <button type="button" className="btn btn-sm" title="Print Official Receipt PDF" onClick={() => printReceipt(f)}><Printer size={13} /></button>
+                        <button className="btn btn-sm btn-danger" onClick={() => updateDb((prev) => ({ ...prev, financeRecords: prev.financeRecords.filter((x) => x.id !== f.id) }), 'Transaction deleted')}><Trash2 size={13} /></button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>

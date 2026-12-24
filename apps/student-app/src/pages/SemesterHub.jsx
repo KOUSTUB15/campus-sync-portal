@@ -1,5 +1,5 @@
 import React from 'react';
-import { GraduationCap, AlertTriangle, BookOpen, FileCheck2, Bell, RefreshCw, Layers } from 'lucide-react';
+import { GraduationCap, AlertTriangle, BookOpen, FileCheck2, Bell, RefreshCw, Layers, ExternalLink } from 'lucide-react';
 import {
   useCampusStore,
   getTerminology,
@@ -24,6 +24,12 @@ export default function SemesterHub() {
   const semSubjects = db.subjects.filter((s) => s.semester === student.semester && (!s.dept || s.dept === student.dept));
   const myHallTickets = db.hallTickets.filter((h) => h.usn === student.usn);
   const myCerts = db.certificates.filter((c) => c.usn === student.usn);
+  const myMaterials = (db.studyMaterials || []).filter(
+    (m) => (!m.semester || m.semester === student.semester) && (!m.dept || m.dept === student.dept)
+  );
+  const myBroadcasts = (db.studentNotifications || []).filter(
+    (n) => (!n.semester || n.semester === student.semester) && (!n.dept || n.dept === student.dept)
+  );
   const { classBatches, practicalBatches } = getStudentBatches(db, student);
   const myBatchIds = new Set([...classBatches, ...practicalBatches].map((b) => b.id));
 
@@ -221,6 +227,55 @@ export default function SemesterHub() {
                 <div key={c.id} className="row" style={{ justifyContent: 'space-between', padding: 9, borderRadius: 5, background: 'var(--surface-elevated)', border: '1px solid var(--border)' }}>
                   <div><strong>{c.type}</strong><div className="card-sub">{c.remarks || c.uploadedAt}</div></div>
                   <DownloadFileButton fileName={c.fileName} dataUrl={c.fileDataUrl} label="Download" />
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* STUDY MATERIALS, NOTES, QUESTION BANKS & FACULTY BROADCASTS */}
+      <div className="grid-2">
+        <div className="card stack">
+          <div className="row"><BookOpen size={17} color="var(--accent)" /><span className="card-title">Study Materials, Notes &amp; Question Banks ({myMaterials.length})</span></div>
+          {myMaterials.length === 0 ? (
+            <EmptyState title="No Study Materials Yet" message="Lecture notes, question banks, lab manuals & reference links uploaded by your Faculty appear here." />
+          ) : (
+            <div className="stack" style={{ gap: 8 }}>
+              {myMaterials.map((m) => (
+                <div key={m.id} className="row" style={{ justifyContent: 'space-between', padding: 10, borderRadius: 5, background: 'var(--surface-elevated)', border: '1px solid var(--border)' }}>
+                  <div>
+                    <strong>{m.title}</strong> <span className="badge badge-info">{m.subjectCode}</span> <span className="badge">{m.type}</span>
+                    <div className="card-sub">{m.unit} • By {m.uploadedBy} ({m.uploadedAt})</div>
+                  </div>
+                  <div className="row">
+                    {m.fileDataUrl && <DownloadFileButton fileName={m.fileName} dataUrl={m.fileDataUrl} label="Download" />}
+                    {m.linkUrl && (
+                      <a className="btn btn-sm btn-primary" href={m.linkUrl.startsWith('http') ? m.linkUrl : `https://${m.linkUrl}`} target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}>
+                        Open <ExternalLink size={12} />
+                      </a>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="card stack">
+          <div className="row"><Bell size={17} color="var(--accent)" /><span className="card-title">Department &amp; Faculty Class Announcements ({myBroadcasts.length})</span></div>
+          {myBroadcasts.length === 0 ? (
+            <EmptyState title="No Class Announcements" message="Direct announcements sent by your Teachers or HOD appear here." />
+          ) : (
+            <div className="stack" style={{ gap: 8 }}>
+              {myBroadcasts.slice(0, 8).map((n) => (
+                <div key={n.id} className="emp-section">
+                  <div className="row" style={{ justifyContent: 'space-between' }}>
+                    <strong>{n.title}</strong>
+                    <span className="card-sub">{n.date}</span>
+                  </div>
+                  <div className="card-sub" style={{ marginTop: 3 }}>{n.body}</div>
+                  <div className="card-sub" style={{ fontSize: 11, marginTop: 3 }}>— {n.postedBy}</div>
                 </div>
               ))}
             </div>

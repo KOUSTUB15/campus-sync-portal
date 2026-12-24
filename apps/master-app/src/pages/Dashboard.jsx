@@ -1,5 +1,5 @@
 import React from 'react';
-import { Users, GraduationCap, Briefcase, HardHat, ExternalLink, Cloud, Layers, Wrench, FileText } from 'lucide-react';
+import { Users, GraduationCap, Briefcase, HardHat, ExternalLink, Cloud, Layers, Wrench, FileText, MessageSquare } from 'lucide-react';
 import { useCampusStore, PORTAL_CONFIG, getPortalUrl, getTerminology, StatCard, PageHeader, BarChart } from '@campus/shared-core';
 
 export default function Dashboard({ onNavigate }) {
@@ -21,6 +21,7 @@ export default function Dashboard({ onNavigate }) {
           <>
             <button className="btn" onClick={() => onNavigate('customization')}><Wrench size={15} /> Customization</button>
             <button className="btn" onClick={() => onNavigate('worker_mgmt')}><HardHat size={15} /> Workers &amp; Rules</button>
+            <button className="btn" onClick={() => onNavigate('command')}><MessageSquare size={15} /> Helpdesk &amp; Events</button>
             <button className="btn" onClick={() => onNavigate('reports')}><FileText size={15} /> Reports &amp; PDF</button>
             <button className="btn btn-primary" onClick={() => onNavigate('sync')}>
               <Cloud size={15} /> {ghConfig.gistId ? 'GitHub Cloud Active' : 'Connect GitHub Sync'}
@@ -73,6 +74,8 @@ export default function Dashboard({ onNavigate }) {
               { label: 'College Workers (Hostel/Mess/Bus/Amb)', value: cwCount },
               { label: `${terms.subjectLabel}s Allotted`, value: db.subjects.length },
               { label: 'Library Books (Titles)', value: db.libraryBooks.length },
+              { label: 'Helpdesk Tickets (Open)', value: (db.grievances || []).filter((g) => g.status !== 'Resolved').length },
+              { label: 'Campus Events & Drives', value: (db.campusEvents || []).length },
             ]}
           />
         </div>

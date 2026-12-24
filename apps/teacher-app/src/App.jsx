@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Users, BookOpen, Award, ClipboardCheck, FileSpreadsheet, FolderGit2, RefreshCw, Layers, User } from 'lucide-react';
+import { Users, BookOpen, Award, ClipboardCheck, FileSpreadsheet, FolderGit2, RefreshCw, Layers, MessageSquare, User } from 'lucide-react';
 import {
   StoreProvider,
   useCampusStore,
@@ -19,6 +19,7 @@ import FacultySubjectsWork from './faculty/FacultySubjectsWork.jsx';
 import FacultyQuizzesAssignments from './faculty/FacultyQuizzesAssignments.jsx';
 import FacultyProjectsResearch from './faculty/FacultyProjectsResearch.jsx';
 import ClassReplacementCenter from './shared/ClassReplacementCenter.jsx';
+import TeacherHubExtras from './shared/TeacherHubExtras.jsx';
 
 function TeacherWorkspace() {
   const { currentUser, db } = useCampusStore();
@@ -69,11 +70,12 @@ function TeacherWorkspace() {
 
   const allVisibleIds = [...HOD_TABS, ...FAC_TABS].map((t) => t.id);
   const defaultTab = allVisibleIds[0] || 'profile';
-  const activeTab = tab && (tab === 'profile' || allVisibleIds.includes(tab)) ? tab : defaultTab;
+  const activeTab = tab && (tab === 'profile' || tab === 'teacher_extras' || allVisibleIds.includes(tab)) ? tab : defaultTab;
 
   const navGroups = [
     ...(HOD_TABS.length ? [{ label: 'Department & Batch Control', items: HOD_TABS }] : []),
     ...(FAC_TABS.length ? [{ label: 'Teaching & Academic Work', items: FAC_TABS }] : []),
+    { label: 'Campus & Support', items: [{ id: 'teacher_extras', label: 'Broadcasts, Events & Helpdesk', icon: MessageSquare }] },
     { label: 'Account', items: [{ id: 'profile', label: 'My Profile', icon: User }] },
   ];
 
@@ -99,6 +101,7 @@ function TeacherWorkspace() {
       {activeTab === 'fac_qa' && <FacultyQuizzesAssignments />}
       {activeTab === 'fac_replace' && <ClassReplacementCenter />}
       {activeTab === 'fac_projects' && <FacultyProjectsResearch />}
+      {activeTab === 'teacher_extras' && <TeacherHubExtras />}
       {activeTab === 'profile' && <ProfileSection />}
     </AppShell>
   );

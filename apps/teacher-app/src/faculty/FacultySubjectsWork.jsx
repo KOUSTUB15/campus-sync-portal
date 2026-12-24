@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { Plus, Trash2, CheckCircle2 } from 'lucide-react';
-import { useCampusStore, getTerminology, isReplacementActive, PageHeader, EmptyState } from '@campus/shared-core';
+import { Plus, Trash2, CheckCircle2, FileText, ExternalLink, AlertTriangle } from 'lucide-react';
+import { useCampusStore, getTerminology, isReplacementActive, PageHeader, EmptyState, FileUploadButton, DownloadFileButton } from '@campus/shared-core';
 
 export default function FacultySubjectsWork() {
-  const { db, updateDb, currentUser } = useCampusStore();
+  const { db, updateDb, currentUser, showToast } = useCampusStore();
   const terms = getTerminology(db);
   const [subTab, setSubTab] = useState('syllabus');
 
@@ -28,6 +28,30 @@ export default function FacultySubjectsWork() {
 
   const [selectedBatchId, setSelectedBatchId] = useState('');
   const [sylForm, setSylForm] = useState({ date: new Date().toISOString().slice(0, 10), moduleNo: '1', topic: '', hours: 1, completionPercent: 20 });
+
+  const [matForm, setMatForm] = useState({ title: '', unit: 'Module 1', type: 'Lecture Notes', linkUrl: '', fileName: '', fileDataUrl: '' });
+
+  const addStudyMaterial = (e) => {
+    e.preventDefault();
+    if (!activeSub || !matForm.title.trim()) return;
+    const rec = {
+      id: `MAT-${Date.now().toString().slice(-4)}`,
+      subjectId: activeSub.id,
+      subjectCode: activeSub.code,
+      subjectName: activeSub.name,
+      dept: activeSub.dept,
+      semester: activeSub.semester,
+      ...matForm,
+      uploadedBy: currentUser.name,
+      uploadedAt: new Date().toISOString().slice(0, 10),
+    };
+    updateDb((prev) => ({
+      ...prev,
+      studyMaterials: [rec, ...(prev.studyMaterials || [])],
+    }), `Shared "${rec.title}" with ${activeSub.semester} students!`);
+    setMatForm({ title: '', unit: 'Module 1', type: 'Lecture Notes', linkUrl: '', fileName: '', fileDataUrl: '' });
+  };
+
   const [attDate, setAttDate] = useState(new Date().toISOString().slice(0, 10));
   const [attType, setAttType] = useState('Class');
   const [attTopic, setAttTopic] = useState('');
@@ -164,6 +188,7 @@ export default function FacultySubjectsWork() {
         <button className={`tab-btn ${subTab === 'syllabus' ? 'active' : ''}`} onClick={() => setSubTab('syllabus')}>Calendar-wise Syllabus Covered</button>
         <button className={`tab-btn ${subTab === 'attendance' ? 'active' : ''}`} onClick={() => setSubTab('attendance')}>Class &amp; {terms.practicalLabel} Attendance</button>
         <button className={`tab-btn ${subTab === 'marks' ? 'active' : ''}`} onClick={() => setSubTab('marks')}>{terms.subjectLabel} &amp; {terms.practicalLabel} Marks</button>
+        <button className={`tab-btn ${subTab === 'materials' ? 'active' : ''}`} onClick={() => setSubTab('materials')}>Notes, Question Bank &amp; Links ({(db.studyMaterials || []).filter((m) => m.subjectId === activeSub.id).length})</button>
       </div>
 
       {subTab === 'syllabus' && (
@@ -296,6 +321,68 @@ export default function FacultySubjectsWork() {
               </table>
             </div>
           )}
+        </div>
+      )}
+
+      {subTab === 'materials' && (
+        <div className="stack">
+          <form className="card stack" onSubmit={addStudyMaterial}>
+            <div className="row"><FileText size={16} color="var(--accent)" /><span className="card-title">Share Lecture Notes, Question Bank or Video/Reference Link ({activeSub.code})</span></div>
+            <div className="grid-3">
+              <div className="field"><label>Title *</label><input className="input" placeholder="e.g. Module 2 Notes / Expected Questions" value={matForm.title} onChange={(e) => setMatForm({ ...matForm, title: e.target.value })} required /></div>
+              <div className="field"><label>Module / Unit</label><input className="input" placeholder="e.g. Module 1 / Unit 2" value={matForm.unit} onChange={(e) => setMatForm({ ...matForm, unit: e.target.value })} /></div>
+              <div className="field">
+                <label>Material Type</label>
+                <select className="select" value={matForm.type} onChange={(e) => setMatForm({ ...matForm, type: e.target.value })}>
+                  <option>Lecture Notes</option><option>Question Bank</option><option>Lab Manual</option><option>Reference Video / Link</option><option>Model Paper</option>
+                </select>
+              </div>
+              <div className="field" style={{ gridColumn: 'span 2' }}>
+                <label>External Resource Link (YouTube / Google Drive / Web — Optional)</label>
+                <input className="input" placeholder="https://..." value={matForm.linkUrl} onChange={(e) => setMatForm({ ...matForm, linkUrl: e.target.value })} />
+              </div>
+              <div className="field">
+                <label>Attach PDF / Image (Optional)</label>
+                <FileUploadButton
+                  label={matForm.fileName ? `Attached: ${matForm.fileName.slice(0, 18)}` : 'Upload PDF / Image'}
+                  onUploaded={(f) => setMatForm((p) => ({ ...p, fileName: f.name, fileDataUrl: f.dataUrl }))}
+                  onError={(m) => showToast(m, 'error')}
+                />
+              </div>
+            </div>
+            <div><button type="submit" className="btn btn-primary"><Plus size={14} /> Publish to Student Portal</button></div>
+          </form>
+
+          <div className="card stack">
+            <div className="card-title">Published Study Materials for {activeSub.code} ({(db.studyMaterials || []).filter((m) => m.subjectId === activeSub.id).length})</div>
+            {(db.studyMaterials || []).filter((m) => m.subjectId === activeSub.id).length === 0 ? (
+              <EmptyState title="No Materials Shared Yet" message="Upload notes, lab manuals, question banks, or YouTube/Drive links above." />
+            ) : (
+              <div className="table-wrap">
+                <table>
+                  <thead><tr><th>Unit &amp; Type</th><th>Title</th><th>Uploaded</th><th>Resources</th><th>Action</th></tr></thead>
+                  <tbody>
+                    {(db.studyMaterials || []).filter((m) => m.subjectId === activeSub.id).map((m) => (
+                      <tr key={m.id}>
+                        <td><span className="badge badge-info">{m.unit}</span> <span className="badge">{m.type}</span></td>
+                        <td><strong>{m.title}</strong></td>
+                        <td>{m.uploadedAt}<div className="card-sub">{m.uploadedBy}</div></td>
+                        <td className="row">
+                          {m.fileDataUrl && <DownloadFileButton fileName={m.fileName} dataUrl={m.fileDataUrl} label="PDF/File" />}
+                          {m.linkUrl && (
+                            <a className="btn btn-sm" href={m.linkUrl.startsWith('http') ? m.linkUrl : `https://${m.linkUrl}`} target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}>
+                              Open Link <ExternalLink size={12} />
+                            </a>
+                          )}
+                        </td>
+                        <td><button type="button" className="btn btn-sm btn-danger" onClick={() => updateDb((prev) => ({ ...prev, studyMaterials: (prev.studyMaterials || []).filter((x) => x.id !== m.id) }), 'Material deleted')}><Trash2 size={13} /></button></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>
