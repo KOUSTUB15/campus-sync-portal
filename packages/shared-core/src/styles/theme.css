@@ -1159,3 +1159,74 @@ tbody tr:hover td { background: var(--surface-elevated); }
     justify-content: flex-start;
   }
 }
+
+
+/* === v13 Profile GitHub Synced Tag, Helpdesk, Events & Attendance Polish === */
+.sync-profile-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-elevated);
+  color: var(--text-primary);
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+  white-space: nowrap;
+}
+
+.sync-profile-pill.sync-gh {
+  background: var(--success-bg);
+  border-color: var(--success-border);
+  color: var(--success);
+}
+
+.sync-profile-pill.sync-local {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.sync-profile-pill.sync-err {
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger);
+}
+
+.sync-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+.sync-status-card {
+  padding: 12px 16px;
+  border-left: 4px solid var(--accent);
+  background: var(--surface-elevated);
+}
+
+.event-card {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 5px;
+  padding: 14px;
+  background: var(--surface-elevated);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ticket-row-card {
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 13px 15px;
+  background: var(--surface-elevated);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

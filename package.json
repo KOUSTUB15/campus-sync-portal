@@ -1,6 +1,6 @@
 {
   "name": "campus-sync-portal",
-  "version": "12.0.0",
+  "version": "13.0.0",
   "private": true,
   "description": "5 Interconnected Zero-Demo-Data React Campus Management Web Apps (Master, College, Teacher/HOD, Student, College Worker)",
   "workspaces": [

@@ -202,6 +202,8 @@ export const DEFAULT_FACILITY_OPTIONS = {
   ambulanceVehicles: ['AMB-01 (Basic Life Support)', 'AMB-02 (Advanced Life Support)'],
   workerShifts: ['Morning Shift', 'Evening Shift', 'Night Shift', 'Full Day / Rotational', '24x7 On-Call'],
   ruleDomains: ['Hostel Rules', 'Mess Rules', 'College Bus Driver Rules', 'Ambulance Driver Rules', 'General Worker Rules'],
+  grievanceCategories: ['Academic / Exam', 'Hostel Maintenance', 'Mess Food & Hygiene', 'College Bus / Transport', 'Ambulance / Medical', 'Fees & Accounts', 'IT / Lab / Wi-Fi', 'Library', 'Campus Security / General'],
+  eventCategories: ['Workshop / Seminar', 'Hackathon / Tech Fest', 'Placement Drive', 'Cultural / Sports', 'Faculty Development (FDP)', 'Guest Lecture'],
 };
 
 export const DEFAULT_RULE_TEMPLATES = [
@@ -323,7 +325,7 @@ export const DEFAULT_ADMISSION_OPTIONS = {
 };
 
 export const EMPTY_DB = {
-  version: '12.0.0',
+  version: '13.0.0',
   initialized: false,
   masterSettings: {
     institutionName: '',
@@ -401,6 +403,11 @@ export const EMPTY_DB = {
   busTripLogs: [],
   ambulanceLogs: [],
   workerTasks: [],
+  grievances: [],
+  campusEvents: [],
+  studyMaterials: [],
+  visitorLogs: [],
+  shiftCheckins: [],
   otpLogs: [],
 };
 

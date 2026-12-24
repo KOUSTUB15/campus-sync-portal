@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { User, Save, Lock, FileText, Trash2, Briefcase, Landmark, Wallet, GraduationCap, MapPin, Shield, Award } from 'lucide-react';
+import { User, Save, Lock, FileText, Trash2, Briefcase, Landmark, Wallet, GraduationCap, MapPin, Shield, Award, Cloud, RefreshCw, AlertCircle, Printer, UploadCloud, DownloadCloud, CheckCircle2 } from 'lucide-react';
 import { useCampusStore } from '../StoreContext.jsx';
 import {
   getTerminology,
@@ -11,10 +11,12 @@ import {
   buildFullName,
   OFFICE_MODULES,
 } from '../initialData.js';
-import { PageHeader, FileUploadButton, DownloadFileButton, EmptyState } from './UI.jsx';
+import { PageHeader, FileUploadButton, DownloadFileButton, EmptyState, escapeHtml, printDocumentHtml } from './UI.jsx';
+import { GitHubSyncModal } from './GitHubSyncModal.jsx';
 
 export function ProfileSection() {
-  const { db, updateDb, currentUser, portalRole, showToast } = useCampusStore();
+  const { db, updateDb, currentUser, portalRole, showToast, ghConfig, syncMeta, pullGitHubNow, pushGitHubNow } = useCampusStore();
+  const [syncModalOpen, setSyncModalOpen] = useState(false);
   const terms = getTerminology(db);
 
   const studentRec = portalRole === 'student' ? db.students.find((s) => s.usn === currentUser?.refId) : null;
@@ -157,6 +159,111 @@ export function ProfileSection() {
     setPwdForm({ current: '', next: '', confirm: '' });
   };
 
+
+  const isGhLinked = Boolean(ghConfig?.gistId);
+
+  const renderGitHubSyncTag = () => (
+    <button
+      type="button"
+      className={`sync-profile-pill ${syncMeta.state === 'error' ? 'sync-err' : isGhLinked ? 'sync-gh' : 'sync-local'}`}
+      onClick={() => setSyncModalOpen(true)}
+      title="Click to inspect or configure GitHub Cloud Sync"
+    >
+      {syncMeta.state === 'syncing' ? (
+        <RefreshCw size={13} />
+      ) : syncMeta.state === 'error' ? (
+        <AlertCircle size={13} />
+      ) : (
+        <Cloud size={13} />
+      )}
+      <span>
+        {syncMeta.state === 'syncing'
+          ? 'Syncing GitHub...'
+          : syncMeta.state === 'error'
+            ? 'GitHub Sync Error'
+            : isGhLinked
+              ? 'GitHub Synced'
+              : 'Live Sync (Connect GitHub)'}
+      </span>
+      <span className="sync-dot" />
+    </button>
+  );
+
+  const renderGitHubSyncBar = () => (
+    <div className="card sync-status-card">
+      <div className="row" style={{ justifyContent: 'space-between', gap: 12 }}>
+        <div className="row" style={{ gap: 10 }}>
+          {renderGitHubSyncTag()}
+          <div>
+            <strong style={{ fontSize: 13 }}>
+              {isGhLinked ? 'GitHub Cloud Sync Connected' : 'Local Multi-Tab Live Sync Active'}
+            </strong>
+            <div className="card-sub">
+              Source: {syncMeta.source} &middot; Last Sync: {syncMeta.lastSyncTime}
+              {isGhLinked ? ` • Gist: ${ghConfig.gistId.slice(0, 10)}...` : ' • Link a GitHub Gist to sync across devices'}
+            </div>
+          </div>
+        </div>
+        <div className="row">
+          {isGhLinked && (
+            <button type="button" className="btn btn-sm" onClick={() => pullGitHubNow(false)}>
+              <DownloadCloud size={13} /> Pull
+            </button>
+          )}
+          {isGhLinked && ghConfig?.token && (
+            <button type="button" className="btn btn-sm" onClick={pushGitHubNow}>
+              <UploadCloud size={13} /> Push
+            </button>
+          )}
+          <button type="button" className="btn btn-sm btn-primary" onClick={() => setSyncModalOpen(true)}>
+            <Cloud size={13} /> {isGhLinked ? 'Sync Settings' : 'Connect GitHub'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  const printDigitalIdCard = () => {
+    const inst = db.masterSettings.institutionName || 'Campus Institution';
+    const roleTitle = studentRec
+      ? `STUDENT • ${studentRec.dept || ''} (${studentRec.semester || ''})`
+      : collegeWorkerRec
+        ? `COLLEGE WORKER • ${(collegeWorkerRec.roles || [collegeWorkerRec.role || 'Worker']).join(' + ')}`
+        : `${(currentUser?.subRole || portalRole).toUpperCase()} • ${rec.dept || currentUser?.dept || 'Administration'}`;
+    const photoHtml = rec.photoDataUrl
+      ? `<img src="${rec.photoDataUrl}" alt="Photo" style="width:92px;height:110px;object-fit:cover;border-radius:4px;border:1px solid #0f4c81;" />`
+      : `<div style="width:92px;height:110px;border:1px dashed #888;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:11px;color:#666;">ID PHOTO</div>`;
+    const extraLine = studentRec
+      ? `Hostel: ${studentRec.requiresHostel ? (studentRec.hostelBlock || 'Allotted') : 'No'} | Mess: ${studentRec.requiresMess ? 'Yes' : 'No'} | Bus: ${studentRec.requiresBus ? (studentRec.busRoute || 'Allotted') : 'No'}`
+      : collegeWorkerRec
+        ? `Shift: ${collegeWorkerRec.workerShift || 'Standard'} | Unit: ${collegeWorkerRec.assignedHostelBlock || collegeWorkerRec.assignedMessUnit || collegeWorkerRec.assignedBusRoute || collegeWorkerRec.assignedAmbulanceNo || 'Campus Ops'}`
+        : `Designation: ${rec.designation || currentUser?.subRole || '—'} | Staff Category: ${rec.staffCategory || '—'}`;
+
+    const html = `
+      <div class="doc-box" style="max-width:440px;padding:18px;border:2px solid #0f4c81;">
+        <div style="text-align:center;border-bottom:2px solid #0f4c81;padding-bottom:8px;margin-bottom:12px;">
+          <h1 style="font-size:16px;margin:0;">${escapeHtml(inst)}</h1>
+          <div style="font-size:11px;color:#4c4c48;margin-top:2px;">OFFICIAL DIGITAL IDENTITY CARD &middot; ${escapeHtml(db.masterSettings.academicYear || '')}</div>
+        </div>
+        <div style="display:flex;gap:14px;align-items:flex-start;">
+          ${photoHtml}
+          <div style="font-size:12.5px;line-height:1.55;flex:1;">
+            <div style="font-size:15px;font-weight:700;color:#1a1a19;">${escapeHtml(currentUser?.name || rec.name || '')}</div>
+            <div style="font-size:11px;font-weight:700;color:#0f4c81;margin-bottom:6px;">${escapeHtml(roleTitle)}</div>
+            <div><strong>ID No:</strong> ${escapeHtml(rec.idNumber || currentUser?.refId || '—')}</div>
+            <div><strong>Code:</strong> ${escapeHtml(rec.memberCode || '—')}</div>
+            <div><strong>Blood Group:</strong> ${escapeHtml(rec.bloodGroup || '—')} &middot; <strong>Phone:</strong> ${escapeHtml(rec.phone || currentUser?.phone || '—')}</div>
+            <div><strong>Email:</strong> ${escapeHtml(currentUser?.email || '')}</div>
+          </div>
+        </div>
+        <div style="margin-top:12px;padding-top:8px;border-top:1px solid #dcdcd6;font-size:11px;color:#4c4c48;">
+          ${escapeHtml(extraLine)}
+        </div>
+      </div>
+    `;
+    printDocumentHtml(`ID Card - ${currentUser?.name || 'Member'}`, html);
+  };
+
   // ==================== DEDICATED STUDENT PROFILE (NO SERVICE DETAILS, NO PAY SCALE DETAILS) ====================
   if (portalRole === 'student' && studentRec) {
     const studentBatches = getStudentBatches(db, studentRec);
@@ -166,7 +273,16 @@ export function ProfileSection() {
         <PageHeader
           title="My Student Profile &amp; Admission Record"
           subtitle={`${studentRec.title ? `${studentRec.title} ` : ''}${studentRec.name} • ${terms.idLabel}: ${studentRec.idNumber || studentRec.usn} • Code: ${studentRec.memberCode || '—'}`}
+          actions={
+            <div className="row">
+              {renderGitHubSyncTag()}
+              <button type="button" className="btn btn-sm" onClick={printDigitalIdCard}>
+                <Printer size={14} /> Print ID Card
+              </button>
+            </div>
+          }
         />
+        {renderGitHubSyncBar()}
 
         <div className="grid-2">
           <div className="card stack">
@@ -307,21 +423,32 @@ export function ProfileSection() {
             <div><button className="btn btn-primary" type="submit">Update Password</button></div>
           </form>
         </div>
+        <GitHubSyncModal open={syncModalOpen} onClose={() => setSyncModalOpen(false)} />
       </div>
     );
   }
 
   // ==================== EMPLOYEE PROFILE (MASTER, COLLEGE STAFF, HOD, FACULTY) ====================
   const effectiveOfficeMods = workerRec ? getWorkerEffectiveModules(db, workerRec) : [];
+  const effectiveCollegeWorkerMods = collegeWorkerRec ? getCollegeWorkerEffectiveModules(db, collegeWorkerRec) : [];
   const allottedSubjects = teacherRec ? db.subjects.filter((s) => s.facultyId === teacherRec.id) : [];
   const teacherModules = teacherRec ? getTeacherEffectiveModules(db, teacherRec) : [];
 
   return (
     <div className="stack">
       <PageHeader
-        title="My Employee Profile"
+        title={portalRole === 'worker' ? 'My College Worker Profile' : portalRole === 'master' ? 'My Master Admin Profile' : 'My Employee Profile'}
         subtitle={`${currentUser?.name} • ID: ${rec.idNumber || currentUser?.refId} • Code: ${rec.memberCode || '—'} • ${db.masterSettings.institutionName || 'Campus Portal'}`}
+        actions={
+          <div className="row">
+            {renderGitHubSyncTag()}
+            <button type="button" className="btn btn-sm" onClick={printDigitalIdCard}>
+              <Printer size={14} /> Print ID Card
+            </button>
+          </div>
+        }
       />
+      {renderGitHubSyncBar()}
 
       <div className="grid-2">
         <div className="card stack">
@@ -386,6 +513,13 @@ export function ProfileSection() {
                 )}
                 {workerRec && (
                   <tr><th>Office Modules</th><td>{effectiveOfficeMods.map((m) => OFFICE_MODULES.find((x) => x.id === m)?.id || m).join(', ') || 'None'}</td></tr>
+                )}
+                {collegeWorkerRec && (
+                  <>
+                    <tr><th>Duty Shift</th><td><span className="badge badge-info">{collegeWorkerRec.workerShift || 'Standard'}</span></td></tr>
+                    <tr><th>Assigned Unit / Vehicle</th><td>{[collegeWorkerRec.assignedHostelBlock, collegeWorkerRec.assignedMessUnit, collegeWorkerRec.assignedBusRoute, collegeWorkerRec.assignedVehicleNo, collegeWorkerRec.assignedAmbulanceNo].filter(Boolean).join(' • ') || 'Campus Wide'}</td></tr>
+                    <tr><th>Worker Modules</th><td>{effectiveCollegeWorkerMods.map((m) => COLLEGE_WORKER_MODULES.find((x) => x.id === m)?.label.split('—')[0].trim() || m).join(', ') || 'None'}</td></tr>
+                  </>
                 )}
               </tbody>
             </table>
@@ -454,6 +588,7 @@ export function ProfileSection() {
           <div><button className="btn btn-primary" type="submit">Update Password</button></div>
         </form>
       </div>
+      <GitHubSyncModal open={syncModalOpen} onClose={() => setSyncModalOpen(false)} />
     </div>
   );
 }
