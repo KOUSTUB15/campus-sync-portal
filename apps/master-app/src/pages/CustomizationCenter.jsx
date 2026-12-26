@@ -41,6 +41,7 @@ const FACILITY_CUSTOM_FIELDS = [
   { key: 'spaceTypes', label: 'Classroom / Lab / Space Types' },
   { key: 'buildingAmenities', label: 'Building & Hostel Amenities' },
   { key: 'requestCategories', label: 'Portal Update Request Categories' },
+  { key: 'holidayLeaveTypes', label: 'Hostel Holiday Leave Types' },
 ];
 
 export default function CustomizationCenter() {

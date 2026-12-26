@@ -9,6 +9,9 @@ import {
   Trash2,
   ClipboardList,
   CheckCircle2,
+  Calendar,
+  Utensils,
+  XCircle,
 } from 'lucide-react';
 import {
   useCampusStore,
@@ -18,6 +21,7 @@ import {
   getFacilityOptions,
   getCollegeWorkerRoleNames,
   getCollegeWorkerEffectiveModules,
+  getStudentMessStatusForSlot,
   PageHeader,
   StatCard,
   EmptyState,
@@ -53,6 +57,39 @@ export default function WorkerRolesRulesManager() {
 
   // 4. Facility Allotment filter
   const [allotFilter, setAllotFilter] = useState('all'); // all | hostel | mess | bus
+  const [masterLeaveNotes, setMasterLeaveNotes] = useState({});
+  const [messSummaryDate, setMessSummaryDate] = useState(new Date().toISOString().slice(0, 10));
+  const [messSummarySlot, setMessSummarySlot] = useState(facOpts.mealSlots[0] || '');
+
+  const holidayLeaves = db.hostelHolidayLeaves || [];
+  const messStudents = (db.students || []).filter((s) => s.requiresMess);
+
+  const masterActOnHolidayLeave = (id, status) => {
+    const note = (masterLeaveNotes[id] || '').trim();
+    updateDb((prev) => ({
+      ...prev,
+      hostelHolidayLeaves: (prev.hostelHolidayLeaves || []).map((lv) =>
+        lv.id === id
+          ? {
+              ...lv,
+              status,
+              masterRemarks: note || lv.masterRemarks || `${status} by Master Portal`,
+              masterActionBy: currentUser?.name || 'Master Admin',
+              masterActionAt: new Date().toLocaleString(),
+            }
+          : lv
+      ),
+    }), `Hostel Holiday Leave marked "${status}" by Master!`);
+  };
+
+  const masterSetLeaveCheckout = (id, checkoutStatus) => {
+    updateDb((prev) => ({
+      ...prev,
+      hostelHolidayLeaves: (prev.hostelHolidayLeaves || []).map((lv) =>
+        lv.id === id ? { ...lv, checkoutStatus } : lv
+      ),
+    }), `Updated student gate status to "${checkoutStatus}"!`);
+  };
 
   const workerRolesList = db.workerRoles || [];
   const rulesList = db.facilityRules || [];
@@ -232,6 +269,9 @@ export default function WorkerRolesRulesManager() {
         </button>
         <button type="button" className={`tab-btn ${subTab === 'allotments' ? 'active' : ''}`} onClick={() => setSubTab('allotments')}>
           4. Student Hostel / Mess / Bus Allotments ({db.students.length})
+        </button>
+        <button type="button" className={`tab-btn ${subTab === 'leaves_mess' ? 'active' : ''}`} onClick={() => setSubTab('leaves_mess')}>
+          5. Hostel Holiday Leaves &amp; Daily Mess ({holidayLeaves.length})
         </button>
       </div>
 
@@ -635,6 +675,134 @@ export default function WorkerRolesRulesManager() {
               </table>
             </div>
           )}
+        </div>
+      )}
+
+      {/* TAB 5: HOSTEL HOLIDAY LEAVES & DAILY MESS COMING / NOT COMING */}
+      {subTab === 'leaves_mess' && (
+        <div className="stack">
+          <div className="card stack">
+            <div className="card-header" style={{ marginBottom: 0 }}>
+              <div className="row">
+                <Calendar size={17} color="var(--accent)" />
+                <div>
+                  <div className="card-title">Hosteller Holiday Leave Requests — Master Control ({holidayLeaves.length})</div>
+                  <div className="card-sub">Live sync from Student Portal &amp; Hostel Warden Desk — Master can approve/override, reject, or monitor check-out/return status.</div>
+                </div>
+              </div>
+              <span className="badge badge-warning">{holidayLeaves.filter((l) => l.status === 'Pending Hostel').length} Pending Hostel</span>
+            </div>
+
+            {holidayLeaves.length === 0 ? (
+              <EmptyState title="No Hostel Holiday Leave Requests Yet" message="When hostellers apply for holiday leave in Student Portal, requests appear here and in Hostel Desk." />
+            ) : (
+              <div className="stack">
+                {holidayLeaves.map((lv) => (
+                  <div key={lv.id} className="ticket-row-card">
+                    <div className="row" style={{ justifyContent: 'space-between' }}>
+                      <div className="row">
+                        <code>{lv.id}</code>
+                        <strong>{lv.studentName}</strong>
+                        <span className="badge badge-info">{lv.hostelBlock} {lv.hostelRoomNo ? `• ${lv.hostelRoomNo}` : ''}</span>
+                        <span className="badge">{lv.leaveType}</span>
+                        {lv.autoSkipMess && <span className="badge badge-warning">Mess Auto-Skipped</span>}
+                      </div>
+                      <div className="row">
+                        <span className={`badge ${/approved/i.test(lv.status) ? 'badge-success' : /rejected/i.test(lv.status) ? 'badge-danger' : 'badge-warning'}`}>{lv.status}</span>
+                        <span className="badge badge-info">{lv.checkoutStatus || 'Not Left'}</span>
+                      </div>
+                    </div>
+                    <div className="card-sub">
+                      Dates: <strong>{lv.fromDate} ({lv.fromTime}) &rarr; {lv.toDate} ({lv.returnTime})</strong> &middot; Destination: <strong>{lv.destination || '—'}</strong> &middot; Parent: {lv.emergencyContact || lv.parentPhone || '—'}
+                    </div>
+                    <div style={{ fontSize: 13 }}>Reason: {lv.reason}</div>
+                    {lv.hostelRemarks && <div className="card-sub"><strong>Hostel Warden Remarks:</strong> {lv.hostelRemarks}</div>}
+                    {lv.masterRemarks && <div className="card-sub"><strong>Master Remarks:</strong> {lv.masterRemarks}</div>}
+                    <div className="custom-input-row">
+                      <input
+                        className="input"
+                        placeholder="Master Portal remarks / override note..."
+                        value={masterLeaveNotes[lv.id] ?? ''}
+                        onChange={(e) => setMasterLeaveNotes((p) => ({ ...p, [lv.id]: e.target.value }))}
+                      />
+                      <button type="button" className="btn btn-sm btn-success" onClick={() => masterActOnHolidayLeave(lv.id, 'Approved by Master')}>
+                        <CheckCircle2 size={13} /> Master Approve
+                      </button>
+                      <button type="button" className="btn btn-sm btn-danger" onClick={() => masterActOnHolidayLeave(lv.id, 'Rejected')}>
+                        <XCircle size={13} /> Reject
+                      </button>
+                      <button type="button" className="btn btn-sm" onClick={() => masterSetLeaveCheckout(lv.id, 'Left Hostel')}>Left Hostel</button>
+                      <button type="button" className="btn btn-sm btn-primary" onClick={() => masterSetLeaveCheckout(lv.id, 'Returned')}>Returned</button>
+                      <button type="button" className="btn btn-sm btn-danger" onClick={() => updateDb((prev) => ({ ...prev, hostelHolidayLeaves: (prev.hostelHolidayLeaves || []).filter((x) => x.id !== lv.id) }), 'Leave removed')}><Trash2 size={12} /></button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="card stack">
+            <div className="card-header" style={{ marginBottom: 0 }}>
+              <div className="row">
+                <Utensils size={17} color="var(--accent)" />
+                <div>
+                  <div className="card-title">Live Daily Mess Attendance — Coming vs. Not Coming ({messSummaryDate})</div>
+                  <div className="card-sub">Real-time headcounts combining Student Coming/Not Coming marks, Hostel Holiday Leave auto-skips &amp; Mess Opt-Outs.</div>
+                </div>
+              </div>
+              <div className="row">
+                <input type="date" className="input" style={{ width: 165 }} value={messSummaryDate} onChange={(e) => setMessSummaryDate(e.target.value)} />
+                <select className="select" style={{ width: 205 }} value={messSummarySlot || facOpts.mealSlots[0] || ''} onChange={(e) => setMessSummarySlot(e.target.value)}>
+                  {facOpts.mealSlots.map((s) => <option key={s} value={s}>{s}</option>)}
+                </select>
+              </div>
+            </div>
+
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>Meal Slot</th><th>Allotted Students</th><th>Confirmed Coming</th><th>Not Coming (No / Holiday / Opt-Out)</th><th>Default Coming</th><th>Net Expected</th></tr></thead>
+                <tbody>
+                  {facOpts.mealSlots.map((slot) => {
+                    const list = messStudents.map((s) => getStudentMessStatusForSlot(db, s.usn, messSummaryDate, slot));
+                    const confYes = list.filter((x) => x.attending && x.explicit).length;
+                    const noCnt = list.filter((x) => !x.attending).length;
+                    const defYes = list.filter((x) => x.attending && !x.explicit).length;
+                    return (
+                      <tr key={slot}>
+                        <td><strong>{slot}</strong></td>
+                        <td>{messStudents.length}</td>
+                        <td><span className="badge badge-success">{confYes} Yes</span></td>
+                        <td><span className="badge badge-danger">{noCnt} No</span></td>
+                        <td>{defYes}</td>
+                        <td><span className="badge badge-success">{confYes + defYes} Meals</span></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {messStudents.length > 0 && (
+              <div className="table-wrap">
+                <table>
+                  <thead><tr><th>Student</th><th>Mess Unit</th><th>Status for {messSummarySlot || facOpts.mealSlots[0]}</th><th>Reason / Source</th></tr></thead>
+                  <tbody>
+                    {messStudents.map((s) => {
+                      const st = getStudentMessStatusForSlot(db, s.usn, messSummaryDate, messSummarySlot || facOpts.mealSlots[0] || '');
+                      return (
+                        <tr key={`mm-${s.usn}`}>
+                          <td><strong>{s.name}</strong> <code>{s.idNumber || s.usn}</code></td>
+                          <td>{s.messUnit || 'Main Mess'}</td>
+                          <td><span className={`badge ${st.attending ? 'badge-success' : 'badge-danger'}`}>{st.attending ? 'Coming (Yes)' : 'Not Coming (No)'}</span></td>
+                          <td>{st.source}{st.notes ? ` • ${st.notes}` : ''}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>

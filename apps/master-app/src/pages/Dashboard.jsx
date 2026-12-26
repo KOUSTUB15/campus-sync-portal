@@ -16,7 +16,7 @@ import {
 import { useCampusStore, PORTAL_CONFIG, getPortalUrl, getTerminology, StatCard, PageHeader, BarChart } from '@campus/shared-core';
 
 export default function Dashboard({ onNavigate }) {
-  const { db } = useCampusStore();
+  const { db, activeCollege } = useCampusStore();
   const terms = getTerminology(db);
   const hodCount = db.teachers.filter((t) => t.designation === 'HOD').length;
   const facCount = db.teachers.filter((t) => t.designation === 'Faculty').length;
@@ -76,7 +76,7 @@ export default function Dashboard({ onNavigate }) {
                   <strong>{PORTAL_CONFIG[pid].title}</strong>
                   <div className="card-sub">{PORTAL_CONFIG[pid].subtitle} • {db.users.filter((u) => u.portal === pid).length} login(s)</div>
                 </div>
-                <a className="btn btn-sm btn-primary" href={getPortalUrl(pid, 'master')} target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}>
+                <a className="btn btn-sm btn-primary" href={getPortalUrl(pid, 'master', activeCollege?.code || db.masterSettings?.institutionCode || '')} target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}>
                   Open <ExternalLink size={13} />
                 </a>
               </div>
