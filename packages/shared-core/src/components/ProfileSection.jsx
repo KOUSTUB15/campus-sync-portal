@@ -15,7 +15,7 @@ import { PageHeader, FileUploadButton, DownloadFileButton, EmptyState, escapeHtm
 import { GitHubSyncModal } from './GitHubSyncModal.jsx';
 
 export function ProfileSection() {
-  const { db, updateDb, currentUser, portalRole, showToast, ghConfig, syncMeta, pullGitHubNow, pushGitHubNow } = useCampusStore();
+  const { db, updateDb, platform, updatePlatform, currentUser, portalRole, showToast, ghConfig, syncMeta, pullGitHubNow, pushGitHubNow } = useCampusStore();
   const [syncModalOpen, setSyncModalOpen] = useState(false);
   const terms = getTerminology(db);
 
@@ -264,6 +264,72 @@ export function ProfileSection() {
     `;
     printDocumentHtml(`ID Card - ${currentUser?.name || 'Member'}`, html);
   };
+
+
+  // ==================== PLATFORM FOUNDER PROFILE ====================
+  if (portalRole === 'founder' && platform.founder) {
+    const f = platform.founder;
+    const saveFounderDetails = (e) => {
+      e.preventDefault();
+      updatePlatform((prev) => ({
+        ...prev,
+        platformName: form.specification || prev.platformName,
+        founder: {
+          ...prev.founder,
+          name: buildFullName(form) || prev.founder.name,
+          phone: form.phone,
+          companyName: form.specification || prev.founder.companyName,
+        },
+      }), 'Founder profile updated!');
+    };
+    const changeFounderPwd = (e) => {
+      e.preventDefault();
+      if (f.password !== pwdForm.current) { showToast('Current password is incorrect.', 'error'); return; }
+      if (pwdForm.next.length < 6) { showToast('New password must be at least 6 characters.', 'error'); return; }
+      if (pwdForm.next !== pwdForm.confirm) { showToast('New passwords do not match.', 'error'); return; }
+      updatePlatform((prev) => ({
+        ...prev,
+        founder: { ...prev.founder, password: pwdForm.next },
+      }), 'Founder password updated!');
+      setPwdForm({ current: '', next: '', confirm: '' });
+    };
+    return (
+      <div className="stack">
+        <PageHeader
+          title="Founder Profile &amp; Multi-College GitHub Sync"
+          subtitle={`${f.name} • ${f.companyName || platform.platformName} • Managing ${(platform.colleges || []).length} College(s)`}
+          actions={renderGitHubSyncTag()}
+        />
+        {renderGitHubSyncBar()}
+
+        <div className="grid-2">
+          <form className="card stack" onSubmit={saveFounderDetails}>
+            <div className="row"><User size={17} color="var(--accent)" /><span className="card-title">Founder Identity &amp; Platform Brand</span></div>
+            <div className="grid-2">
+              <div className="field"><label>First Name</label><input className="input" value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} required /></div>
+              <div className="field"><label>Last Name</label><input className="input" value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} /></div>
+              <div className="field"><label>Founder Email (Login)</label><input className="input" value={f.email} disabled /></div>
+              <div className="field"><label>Contact Phone</label><input className="input" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></div>
+            </div>
+            <div className="field">
+              <label>Platform / Company Brand Name</label>
+              <input className="input" placeholder="e.g. Koustub Campus Cloud" value={form.specification || f.companyName || ''} onChange={(e) => setForm({ ...form, specification: e.target.value })} />
+            </div>
+            <div><button type="submit" className="btn btn-primary"><Save size={14} /> Save Founder Profile</button></div>
+          </form>
+
+          <form className="card stack" onSubmit={changeFounderPwd}>
+            <div className="row"><Lock size={17} color="var(--accent)" /><span className="card-title">Change Founder Password</span></div>
+            <div className="field"><label>Current Password</label><input type="password" className="input" value={pwdForm.current} onChange={(e) => setPwdForm({ ...pwdForm, current: e.target.value })} required /></div>
+            <div className="field"><label>New Password (min 6 characters)</label><input type="password" className="input" value={pwdForm.next} onChange={(e) => setPwdForm({ ...pwdForm, next: e.target.value })} required /></div>
+            <div className="field"><label>Confirm New Password</label><input type="password" className="input" value={pwdForm.confirm} onChange={(e) => setPwdForm({ ...pwdForm, confirm: e.target.value })} required /></div>
+            <div><button className="btn btn-primary" type="submit">Update Founder Password</button></div>
+          </form>
+        </div>
+        <GitHubSyncModal open={syncModalOpen} onClose={() => setSyncModalOpen(false)} />
+      </div>
+    );
+  }
 
   // ==================== DEDICATED STUDENT PROFILE (NO SERVICE DETAILS, NO PAY SCALE DETAILS) ====================
   if (portalRole === 'student' && studentRec) {

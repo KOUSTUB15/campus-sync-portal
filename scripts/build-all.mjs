@@ -7,6 +7,7 @@ const outRoot = path.join(root, 'dist-pages');
 const repoBase = (process.env.REPO_BASE || '').replace(/\/$/, '');
 
 const apps = [
+  { name: 'founder-app', slug: 'founder' },
   { name: 'master-app', slug: 'master' },
   { name: 'college-app', slug: 'college' },
   { name: 'teacher-app', slug: 'teacher' },
@@ -159,6 +160,12 @@ const landingHtml = `<!DOCTYPE html>
       <p>Select your portal below. Each portal opens as an independent Android-installable app &mdash; open your portal in Chrome on Android and tap <strong>Install App</strong> to add it directly to your home screen.</p>
     </div>
     <div class="grid">
+      <a class="card" href="./founder/">
+        <span class="num">00 &middot; Founder</span>
+        <h2>Founder Portal</h2>
+        <div class="desc">Super-Admin platform control to onboard colleges physically, issue Master Portal logins &amp; Handover PDFs, manage licenses, and inspect all college portals.</div>
+        <div class="cta">Open / Install Founder App &rarr;</div>
+      </a>
       <a class="card" href="./master/">
         <span class="num">01 &middot; Master</span>
         <h2>Master Portal</h2>
@@ -210,4 +217,4 @@ const landingHtml = `<!DOCTYPE html>
 fs.writeFileSync(path.join(outRoot, 'index.html'), landingHtml);
 fs.writeFileSync(path.join(outRoot, '404.html'), landingHtml);
 fs.writeFileSync(path.join(outRoot, '.nojekyll'), '');
-console.log('\nAll 5 Android-installable v14 apps built cleanly into ./dist-pages !');
+console.log('\nAll 6 Android-installable v15 multi-college apps built cleanly into ./dist-pages !');

@@ -1,10 +1,11 @@
 {
   "name": "campus-sync-portal",
-  "version": "14.0.0",
+  "version": "15.0.0",
   "private": true,
-  "description": "5 Interconnected Zero-Demo-Data React Campus Management Web Apps (Master, College, Teacher/HOD, Student, College Worker)",
+  "description": "6 Interconnected Zero-Demo-Data Multi-College React Campus Management Web Apps (Founder, Master, College, Teacher/HOD, Student, College Worker)",
   "workspaces": [
     "packages/shared-core",
+    "apps/founder-app",
     "apps/master-app",
     "apps/college-app",
     "apps/teacher-app",
@@ -13,12 +14,13 @@
   ],
   "scripts": {
     "sync:server": "node scripts/local-sync-server.mjs",
+    "dev:founder": "npm --workspace=apps/founder-app run dev",
     "dev:master": "npm --workspace=apps/master-app run dev",
     "dev:college": "npm --workspace=apps/college-app run dev",
     "dev:teacher": "npm --workspace=apps/teacher-app run dev",
     "dev:student": "npm --workspace=apps/student-app run dev",
     "dev:worker": "npm --workspace=apps/worker-app run dev",
-    "dev": "concurrently -n SYNC,MASTER,COLLEGE,TEACHER,STUDENT,WORKER -c gray,magenta,blue,cyan,green,yellow \"npm run sync:server\" \"npm run dev:master\" \"npm run dev:college\" \"npm run dev:teacher\" \"npm run dev:student\" \"npm run dev:worker\"",
+    "dev": "concurrently -n SYNC,FOUNDER,MASTER,COLLEGE,TEACHER,STUDENT,WORKER -c gray,white,magenta,blue,cyan,green,yellow \"npm run sync:server\" \"npm run dev:founder\" \"npm run dev:master\" \"npm run dev:college\" \"npm run dev:teacher\" \"npm run dev:student\" \"npm run dev:worker\"",
     "build:all": "node scripts/build-all.mjs",
     "serve:all": "node scripts/serve-unified.mjs"
   },

@@ -12,7 +12,7 @@ export function loadLocalState(fallbackDb) {
     const meta = JSON.parse(localStorage.getItem(META_KEY) || '{}');
     if (raw) {
       const parsed = JSON.parse(raw);
-      return { db: { ...fallbackDb, ...parsed, masterSettings: { ...fallbackDb.masterSettings, ...(parsed.masterSettings || {}) } }, updatedAt: meta.updatedAt || Date.now() };
+      return { db: parsed, updatedAt: meta.updatedAt || Date.now() };
     }
   } catch {
     // ignore corrupted storage
@@ -31,7 +31,7 @@ export function saveLocalState(db, updatedAt = Date.now()) {
 
 export function clearAllPortalAuthSessions() {
   try {
-    ['master', 'college', 'teacher', 'student', 'worker'].forEach((role) => {
+    ['founder', 'master', 'college', 'teacher', 'student', 'worker'].forEach((role) => {
       const key = `campus_v2_auth_${role}`;
       localStorage.removeItem(key);
       sessionStorage.removeItem(key);

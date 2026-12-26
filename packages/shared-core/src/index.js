@@ -1,5 +1,10 @@
 export {
   EMPTY_DB,
+  EMPTY_PLATFORM,
+  COLLEGE_PLAN_TIERS,
+  createEmptyCollegeDb,
+  normalizePlatformState,
+  getStudentMessStatusForSlot,
   EDUCATION_FIELDS,
   OFFICE_MODULES,
   DEFAULT_OFFICE_ROLE_TEMPLATES,
@@ -27,7 +32,7 @@ export {
   getStudentBatches,
   isReplacementActive,
 } from './initialData.js';
-export { PORTAL_CONFIG, getPortalUrl } from './portalUrls.js';
+export { PORTAL_CONFIG, getPortalUrl, getCollegeCodeFromUrl } from './portalUrls.js';
 export { StoreProvider, useCampusStore } from './StoreContext.jsx';
 export { initPwaSupport, usePwaInstall, triggerNativeInstall } from './pwa.js';
 export { AppShell } from './components/AppShell.jsx';

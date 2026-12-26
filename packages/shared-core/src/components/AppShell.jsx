@@ -6,13 +6,19 @@ import { Modal, EmptyState } from './UI.jsx';
 import { InstallAppButton } from './InstallAppModal.jsx';
 
 export function AppShell({ portalId, roleBadge, icon: BrandIcon, navGroups, activeTab, onTabChange, children }) {
-  const { db, theme, toggleTheme, currentUser, logout } = useCampusStore();
+  const { db, platform, activeCollege, theme, toggleTheme, currentUser, logout } = useCampusStore();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
 
   const cfg = PORTAL_CONFIG[portalId];
-  const notices = db.globalNotices || [];
-  const logoUrl = db.masterSettings?.institutionLogoDataUrl || '';
+  const isFounder = portalId === 'founder';
+  const notices = isFounder ? (platform.platformNotices || []) : (db.globalNotices || []);
+  const logoUrl = !isFounder ? (db.masterSettings?.institutionLogoDataUrl || activeCollege?.logoDataUrl || '') : '';
+  const collegeCode = activeCollege?.code || db.masterSettings?.institutionCode || '';
+
+  const connectedPortals = isFounder
+    ? Object.values(PORTAL_CONFIG)
+    : Object.values(PORTAL_CONFIG).filter((p) => p.id !== 'founder');
 
   return (
     <div className="app-layout">
@@ -53,12 +59,14 @@ export function AppShell({ portalId, roleBadge, icon: BrandIcon, navGroups, acti
         </nav>
 
         <div className="sidebar-footer">
-          <div className="nav-group-label" style={{ padding: '2px 4px' }}>Connected Portals</div>
+          <div className="nav-group-label" style={{ padding: '2px 4px' }}>
+            {isFounder ? (collegeCode ? `Launch (${collegeCode})` : 'Connected Portals') : 'Connected Portals'}
+          </div>
           <div className="portal-links">
-            {Object.values(PORTAL_CONFIG).map((p) => (
+            {connectedPortals.map((p) => (
               <a
                 key={p.id}
-                href={getPortalUrl(p.id, portalId)}
+                href={getPortalUrl(p.id, portalId, collegeCode)}
                 target={p.id === portalId ? '_self' : '_blank'}
                 rel="noreferrer"
                 className={`portal-pill ${p.id === portalId ? 'current' : ''}`}
@@ -79,10 +87,14 @@ export function AppShell({ portalId, roleBadge, icon: BrandIcon, navGroups, acti
             {logoUrl && <img src={logoUrl} alt="Institution Logo" className="topbar-logo-img" />}
             <div>
               <div className="topbar-inst-name">
-                {db.masterSettings.institutionName || 'Academic Management System'}
+                {isFounder
+                  ? `${platform.platformName || 'Campus Sync Platform'} — Founder Super-Admin`
+                  : (db.masterSettings.institutionName || activeCollege?.name || 'Academic Management System')}
               </div>
               <div className="card-sub">
-                Session {db.masterSettings.academicYear} &middot; {db.masterSettings.activeSemester} &middot; Min Attendance: {db.masterSettings.minAttendancePercent}%
+                {isFounder
+                  ? `Managing ${(platform.colleges || []).length} College(s) • All 5 Portals Controlled Centrally`
+                  : `Code: ${collegeCode || '—'} · Session ${db.masterSettings.academicYear} · ${db.masterSettings.activeSemester}`}
               </div>
             </div>
           </div>
@@ -90,7 +102,7 @@ export function AppShell({ portalId, roleBadge, icon: BrandIcon, navGroups, acti
           <div className="topbar-right">
             <InstallAppButton portalId={portalId} />
 
-            <button className="btn btn-sm" onClick={() => setNotifOpen(true)} title="Global Notices">
+            <button className="btn btn-sm" onClick={() => setNotifOpen(true)} title={isFounder ? 'Platform Notices' : 'Global Notices'}>
               <Bell size={14} />
               <span>{notices.length}</span>
             </button>
@@ -120,9 +132,9 @@ export function AppShell({ portalId, roleBadge, icon: BrandIcon, navGroups, acti
         <main className="content-wrap">{children}</main>
       </div>
 
-      <Modal open={notifOpen} onClose={() => setNotifOpen(false)} title="Global Notifications & Circulars">
+      <Modal open={notifOpen} onClose={() => setNotifOpen(false)} title={isFounder ? 'Founder Broadcast Notices' : 'Global Notifications & Circulars'}>
         {notices.length === 0 ? (
-          <EmptyState title="No Notices Published" message="Notices created in Master Portal will appear here." />
+          <EmptyState title="No Notices Published" message="Notices will appear here." />
         ) : (
           <div className="stack" style={{ gap: 10 }}>
             {notices.map((n) => (
@@ -132,7 +144,7 @@ export function AppShell({ portalId, roleBadge, icon: BrandIcon, navGroups, acti
                   <span className={`badge ${n.priority === 'High' ? 'badge-danger' : 'badge-info'}`}>{n.priority}</span>
                 </div>
                 <p className="card-sub">{n.body}</p>
-                <div className="card-sub" style={{ fontSize: 11, marginTop: 4 }}>{n.audience} &middot; By {n.postedBy} &middot; {n.date}</div>
+                <div className="card-sub" style={{ fontSize: 11, marginTop: 4 }}>{n.audience || n.targetCollegeId} &middot; By {n.postedBy} &middot; {n.date}</div>
               </div>
             ))}
           </div>

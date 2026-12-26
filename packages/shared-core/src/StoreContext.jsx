@@ -1,6 +1,16 @@
-import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { CheckCircle2, AlertCircle } from 'lucide-react';
-import { EMPTY_DB, EDUCATION_FIELDS, DEFAULT_OFFICE_ROLE_TEMPLATES, DEFAULT_TEACHER_ROLE_TEMPLATES, DEFAULT_COLLEGE_WORKER_ROLE_TEMPLATES } from './initialData.js';
+import {
+  EMPTY_DB,
+  EMPTY_PLATFORM,
+  EDUCATION_FIELDS,
+  DEFAULT_OFFICE_ROLE_TEMPLATES,
+  DEFAULT_TEACHER_ROLE_TEMPLATES,
+  DEFAULT_COLLEGE_WORKER_ROLE_TEMPLATES,
+  createEmptyCollegeDb,
+  normalizePlatformState,
+} from './initialData.js';
+import { getCollegeCodeFromUrl } from './portalUrls.js';
 import {
   loadLocalState,
   saveLocalState,
@@ -19,13 +29,30 @@ import {
 
 const StoreContext = createContext(null);
 const THEME_KEY = 'campus_portal_v3_theme';
+const ACTIVE_COLLEGE_KEY = 'campus_v2_active_college_id';
+
+function resolveInitialCollegeId(plat) {
+  const colleges = plat?.colleges || [];
+  if (!colleges.length) return '';
+  const urlCode = getCollegeCodeFromUrl();
+  if (urlCode) {
+    const byUrl = colleges.find((c) => (c.code || '').toUpperCase() === urlCode || c.id.toUpperCase() === urlCode);
+    if (byUrl) return byUrl.id;
+  }
+  try {
+    const saved = localStorage.getItem(ACTIVE_COLLEGE_KEY);
+    if (saved && colleges.some((c) => c.id === saved)) return saved;
+  } catch { /* ignore */ }
+  return colleges[0].id;
+}
 
 export function StoreProvider({ portalRole, children }) {
-  const initial = loadLocalState(EMPTY_DB);
-  const [db, setDb] = useState(initial.db);
-  const lastUpdatedRef = useRef(initial.updatedAt);
+  const initialRaw = loadLocalState(EMPTY_PLATFORM);
+  const initialPlatform = normalizePlatformState(initialRaw.db);
+  const [platform, setPlatform] = useState(initialPlatform);
+  const [activeCollegeId, setActiveCollegeIdState] = useState(() => resolveInitialCollegeId(initialPlatform));
+  const lastUpdatedRef = useRef(initialRaw.updatedAt);
 
-  // Classic Light default for simple, professional institutional look
   const [theme, setTheme] = useState(() => localStorage.getItem(THEME_KEY) || 'light');
   const [relayConnected, setRelayConnected] = useState(false);
   const [ghConfig, setGhConfig] = useState(() => getGitHubSyncConfig());
@@ -37,12 +64,52 @@ export function StoreProvider({ portalRole, children }) {
   });
   const [toast, setToast] = useState(null);
 
+  // Keep activeCollegeId valid whenever platform.colleges updates
+  useEffect(() => {
+    const colleges = platform.colleges || [];
+    if (!colleges.length) {
+      if (activeCollegeId) setActiveCollegeIdState('');
+      return;
+    }
+    const urlCode = getCollegeCodeFromUrl();
+    if (urlCode && portalRole !== 'founder') {
+      const byUrl = colleges.find((c) => (c.code || '').toUpperCase() === urlCode || c.id.toUpperCase() === urlCode);
+      if (byUrl && byUrl.id !== activeCollegeId) {
+        setActiveCollegeIdState(byUrl.id);
+        return;
+      }
+    }
+    if (!activeCollegeId || !colleges.some((c) => c.id === activeCollegeId)) {
+      setActiveCollegeIdState(colleges[0].id);
+    }
+  }, [platform.colleges, activeCollegeId, portalRole]);
+
+  const selectCollege = useCallback((collegeId) => {
+    setActiveCollegeIdState(collegeId);
+    try {
+      if (collegeId) localStorage.setItem(ACTIVE_COLLEGE_KEY, collegeId);
+      else localStorage.removeItem(ACTIVE_COLLEGE_KEY);
+    } catch { /* ignore */ }
+  }, []);
+
+  const activeCollege = useMemo(
+    () => (platform.colleges || []).find((c) => c.id === activeCollegeId) || null,
+    [platform.colleges, activeCollegeId]
+  );
+
+  // Active College DB (seamlessly powers all 5 existing college portals!)
+  const db = useMemo(() => {
+    if (activeCollegeId && platform.collegeDbs?.[activeCollegeId]) {
+      return platform.collegeDbs[activeCollegeId];
+    }
+    return createEmptyCollegeDb();
+  }, [platform.collegeDbs, activeCollegeId]);
+
   const authStorageKey = `campus_v2_auth_${portalRole}`;
   const [currentUser, setCurrentUser] = useState(() => {
     try {
       const saved = localStorage.getItem(authStorageKey);
       if (saved) return JSON.parse(saved);
-      // Migrate any legacy sessionStorage login to persistent localStorage
       const legacy = sessionStorage.getItem(authStorageKey);
       if (legacy) {
         localStorage.setItem(authStorageKey, legacy);
@@ -55,7 +122,15 @@ export function StoreProvider({ portalRole, children }) {
     }
   });
 
-  // Sync login/logout across tabs/windows of the same portal
+  // If a logged-in college user has a bound collegeId, lock activeCollegeId to it
+  useEffect(() => {
+    if (portalRole !== 'founder' && currentUser?.collegeId && currentUser.collegeId !== activeCollegeId) {
+      if ((platform.colleges || []).some((c) => c.id === currentUser.collegeId)) {
+        setActiveCollegeIdState(currentUser.collegeId);
+      }
+    }
+  }, [currentUser, portalRole, activeCollegeId, platform.colleges]);
+
   useEffect(() => {
     const onAuthStorage = (e) => {
       if (e.key !== authStorageKey) return;
@@ -81,31 +156,106 @@ export function StoreProvider({ portalRole, children }) {
     localStorage.setItem(THEME_KEY, theme);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      const portalColors = { master: '#0f4c81', college: '#243b53', teacher: '#1b5e54', student: '#2c5282', worker: '#8a4f13' };
+      const portalColors = { founder: '#1f2937', master: '#0f4c81', college: '#243b53', teacher: '#1b5e54', student: '#2c5282', worker: '#8a4f13' };
       meta.setAttribute('content', theme === 'dark' ? '#141414' : (portalColors[portalRole] || '#0f4c81'));
     }
   }, [theme, portalRole]);
 
   const toggleTheme = () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
 
-  const applyRemote = useCallback((remoteDb, remoteTs, source) => {
-    if (!remoteDb) return;
+  const persistPlatform = useCallback((nextPlatform, toastMsg) => {
+    const now = Date.now();
+    lastUpdatedRef.current = now;
+    saveLocalState(nextPlatform, now);
+    broadcastLocalUpdate(nextPlatform, now);
+    pushToLocalRelay(nextPlatform, now);
+
+    const cfg = getGitHubSyncConfig();
+    if (cfg?.token && cfg?.gistId && cfg.autoSync !== false) {
+      setSyncMeta((s) => ({ ...s, state: 'syncing', error: '' }));
+      pushToGitHubGist(cfg, nextPlatform, now)
+        .then(() => {
+          setSyncMeta({ state: 'synced', source: 'GitHub Gist Cloud', lastSyncTime: new Date().toLocaleTimeString(), error: '' });
+        })
+        .catch((err) => {
+          setSyncMeta((s) => ({ ...s, state: 'error', error: err.message }));
+        });
+    } else {
+      setSyncMeta({
+        state: 'synced',
+        source: relayConnected ? 'Local Dev Relay + Browser' : 'Same-Origin Live Bus',
+        lastSyncTime: new Date().toLocaleTimeString(),
+        error: '',
+      });
+    }
+    if (toastMsg) showToast(toastMsg);
+  }, [relayConnected, showToast]);
+
+  const updatePlatform = useCallback((updater, toastMsg) => {
+    setPlatform((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      const normalized = normalizePlatformState(next);
+      persistPlatform(normalized, toastMsg);
+      return normalized;
+    });
+  }, [persistPlatform]);
+
+  // Updates ONLY the active college's isolated DB inside platform.collegeDbs[activeCollegeId]
+  const updateDb = useCallback((updater, toastMsg) => {
+    setPlatform((prev) => {
+      const targetId = activeCollegeId || prev.colleges?.[0]?.id;
+      if (!targetId) return prev;
+      const prevCollegeDb = prev.collegeDbs?.[targetId] || createEmptyCollegeDb();
+      const nextCollegeDb = typeof updater === 'function' ? updater(prevCollegeDb) : updater;
+
+      // Keep college directory metadata (name, code, logo, field, masterEmail/password) in sync when Master updates InstitutionSettings
+      const masterUser = (nextCollegeDb.users || []).find((u) => u.portal === 'master');
+      const nextColleges = (prev.colleges || []).map((c) =>
+        c.id === targetId
+          ? {
+              ...c,
+              name: nextCollegeDb.masterSettings?.institutionName || c.name,
+              educationField: nextCollegeDb.masterSettings?.educationField || c.educationField,
+              logoDataUrl: nextCollegeDb.masterSettings?.institutionLogoDataUrl ?? c.logoDataUrl,
+              address: nextCollegeDb.masterSettings?.institutionAddress ?? c.address,
+              masterEmail: masterUser?.email || c.masterEmail,
+              masterPassword: masterUser?.password || c.masterPassword,
+            }
+          : c
+      );
+
+      const nextPlatform = {
+        ...prev,
+        colleges: nextColleges,
+        collegeDbs: {
+          ...prev.collegeDbs,
+          [targetId]: nextCollegeDb,
+        },
+      };
+      persistPlatform(nextPlatform, toastMsg);
+      return nextPlatform;
+    });
+  }, [activeCollegeId, persistPlatform]);
+
+  const applyRemote = useCallback((remoteRaw, remoteTs, source) => {
+    if (!remoteRaw) return;
     if (remoteTs && remoteTs <= lastUpdatedRef.current) return;
-    const merged = { ...EMPTY_DB, ...remoteDb, masterSettings: { ...EMPTY_DB.masterSettings, ...(remoteDb.masterSettings || {}) } };
+    const normalized = normalizePlatformState(remoteRaw);
     lastUpdatedRef.current = remoteTs || Date.now();
-    saveLocalState(merged, lastUpdatedRef.current);
-    setDb(merged);
+    saveLocalState(normalized, lastUpdatedRef.current);
+    setPlatform(normalized);
     setSyncMeta({ state: 'synced', source, lastSyncTime: new Date().toLocaleTimeString(), error: '' });
   }, []);
 
   const handleRemoteReset = useCallback((remoteTs) => {
     lastUpdatedRef.current = remoteTs || Date.now();
-    saveLocalState(EMPTY_DB, lastUpdatedRef.current);
+    saveLocalState(EMPTY_PLATFORM, lastUpdatedRef.current);
     clearAllPortalAuthSessions();
-    setDb(EMPTY_DB);
+    setPlatform(EMPTY_PLATFORM);
+    setActiveCollegeIdState('');
     setCurrentUser(null);
     setSyncMeta({ state: 'synced', source: 'Factory Reset', lastSyncTime: new Date().toLocaleTimeString(), error: '' });
-    showToast('All 5 portals were reset by Master Portal.', 'error');
+    showToast('Platform was reset.', 'error');
   }, [showToast]);
 
   useEffect(() => {
@@ -118,10 +268,46 @@ export function StoreProvider({ portalRole, children }) {
     return unsub;
   }, [applyRemote, handleRemoteReset]);
 
-  // Keep currentUser synced — sign out if account was deleted, deactivated, or all portals were reset
+  // Keep currentUser synced & enforce Founder College Suspension / Account Deactivation
   useEffect(() => {
     if (!currentUser) return;
-    const latest = db.users.find((u) => u.id === currentUser.id);
+
+    if (portalRole === 'founder') {
+      if (!platform.founder) {
+        localStorage.removeItem(authStorageKey);
+        setCurrentUser(null);
+        return;
+      }
+      const founderView = {
+        id: platform.founder.id,
+        refId: platform.founder.id,
+        portal: 'founder',
+        subRole: 'Platform Founder',
+        name: platform.founder.name,
+        email: platform.founder.email,
+        phone: platform.founder.phone || '',
+        companyName: platform.founder.companyName || platform.platformName,
+      };
+      if (JSON.stringify(founderView) !== JSON.stringify(currentUser)) {
+        localStorage.setItem(authStorageKey, JSON.stringify(founderView));
+        setCurrentUser(founderView);
+      }
+      return;
+    }
+
+    const userCollegeId = currentUser.collegeId || activeCollegeId;
+    const collegeMeta = (platform.colleges || []).find((c) => c.id === userCollegeId);
+    const collegeDb = userCollegeId ? platform.collegeDbs?.[userCollegeId] : null;
+
+    if (collegeMeta && collegeMeta.status === 'Suspended') {
+      localStorage.removeItem(authStorageKey);
+      sessionStorage.removeItem(authStorageKey);
+      setCurrentUser(null);
+      showToast(`Portal access for ${collegeMeta.name} has been suspended by Platform Founder.`, 'error');
+      return;
+    }
+
+    const latest = (collegeDb?.users || []).find((u) => u.id === currentUser.id);
     if (!latest || latest.isActive === false) {
       localStorage.removeItem(authStorageKey);
       sessionStorage.removeItem(authStorageKey);
@@ -131,11 +317,12 @@ export function StoreProvider({ portalRole, children }) {
       }
       return;
     }
-    if (JSON.stringify(latest) !== JSON.stringify(currentUser)) {
-      localStorage.setItem(authStorageKey, JSON.stringify(latest));
-      setCurrentUser(latest);
+    const hydratedLatest = { ...latest, collegeId: userCollegeId };
+    if (JSON.stringify(hydratedLatest) !== JSON.stringify(currentUser)) {
+      localStorage.setItem(authStorageKey, JSON.stringify(hydratedLatest));
+      setCurrentUser(hydratedLatest);
     }
-  }, [db.users, currentUser, authStorageKey, showToast]);
+  }, [platform, currentUser, activeCollegeId, portalRole, authStorageKey, showToast]);
 
   const pullGitHubNow = useCallback(async (silent = false) => {
     const cfg = getGitHubSyncConfig();
@@ -145,7 +332,7 @@ export function StoreProvider({ portalRole, children }) {
       const payload = await pullFromGitHubGist(cfg);
       if (payload?.db && payload.updatedAt > lastUpdatedRef.current) {
         applyRemote(payload.db, payload.updatedAt, 'GitHub Gist Cloud');
-        if (!silent) showToast('Pulled latest campus data from GitHub Cloud');
+        if (!silent) showToast('Pulled latest multi-college data from GitHub Cloud');
       } else {
         setSyncMeta((s) => ({ ...s, state: 'synced', source: 'GitHub Gist Cloud', lastSyncTime: new Date().toLocaleTimeString() }));
         if (!silent) showToast('Already up to date with GitHub Cloud');
@@ -163,59 +350,79 @@ export function StoreProvider({ portalRole, children }) {
     return () => clearInterval(id);
   }, [ghConfig?.gistId, ghConfig?.token, ghConfig?.autoSync, pullGitHubNow]);
 
-  const updateDb = useCallback((updater, toastMsg) => {
-    setDb((prev) => {
-      const next = typeof updater === 'function' ? updater(prev) : updater;
-      const now = Date.now();
-      lastUpdatedRef.current = now;
-      saveLocalState(next, now);
-      broadcastLocalUpdate(next, now);
-      pushToLocalRelay(next, now);
+  // ==================== FOUNDER OPERATIONS ====================
+  const bootstrapFounder = ({ name, companyName, email, password, phone }) => {
+    const founderObj = {
+      id: `FND-${Date.now().toString().slice(-4)}`,
+      name: name.trim(),
+      companyName: (companyName || 'Campus Sync Platform').trim(),
+      email: email.trim().toLowerCase(),
+      password,
+      phone: (phone || '').trim(),
+      createdAt: new Date().toISOString().slice(0, 10),
+    };
+    updatePlatform((prev) => ({
+      ...prev,
+      platformName: founderObj.companyName,
+      founder: founderObj,
+      platformAuditLogs: [
+        { id: `AUD-${Date.now().toString().slice(-5)}`, action: 'Founder Initialized', target: founderObj.companyName, by: founderObj.name, at: new Date().toLocaleString() },
+        ...(prev.platformAuditLogs || []),
+      ],
+    }), `Founder account initialized for ${founderObj.companyName}!`);
 
-      const cfg = getGitHubSyncConfig();
-      if (cfg?.token && cfg?.gistId && cfg.autoSync !== false) {
-        setSyncMeta((s) => ({ ...s, state: 'syncing', error: '' }));
-        pushToGitHubGist(cfg, next, now)
-          .then(() => {
-            setSyncMeta({ state: 'synced', source: 'GitHub Gist Cloud', lastSyncTime: new Date().toLocaleTimeString(), error: '' });
-          })
-          .catch((err) => {
-            setSyncMeta((s) => ({ ...s, state: 'error', error: err.message }));
-          });
-      } else {
-        setSyncMeta({
-          state: 'synced',
-          source: relayConnected ? 'Local Dev Relay + Browser' : 'Same-Origin Live Bus',
-          lastSyncTime: new Date().toLocaleTimeString(),
-          error: '',
-        });
-      }
-      return next;
-    });
-    if (toastMsg) showToast(toastMsg);
-  }, [relayConnected, showToast]);
+    const userSession = {
+      id: founderObj.id,
+      refId: founderObj.id,
+      portal: 'founder',
+      subRole: 'Platform Founder',
+      name: founderObj.name,
+      email: founderObj.email,
+      phone: founderObj.phone,
+      companyName: founderObj.companyName,
+    };
+    localStorage.setItem(authStorageKey, JSON.stringify(userSession));
+    setCurrentUser(userSession);
+  };
 
-  const bootstrapMaster = ({ institutionName, institutionCode, educationField = 'Engineering', academicYear, name, email, password, phone }) => {
-    const preset = EDUCATION_FIELDS[educationField] || EDUCATION_FIELDS.Engineering;
+  const onboardCollege = (details) => {
+    const cleanCode = (details.code || details.name || 'COL')
+      .replace(/[^a-zA-Z0-9]/g, '')
+      .toUpperCase()
+      .slice(0, 10) || `COL${Date.now().toString().slice(-3)}`;
+
+    if ((platform.colleges || []).some((c) => c.code.toUpperCase() === cleanCode)) {
+      return { ok: false, error: `College code "${cleanCode}" already exists. Choose a unique code.` };
+    }
+
+    const preset = EDUCATION_FIELDS[details.educationField] || EDUCATION_FIELDS.Engineering;
+    const collegeId = `COL-${cleanCode}-${Date.now().toString().slice(-3)}`;
+    const masterEmail = details.masterEmail.trim().toLowerCase();
+    const masterPassword = details.masterPassword.trim();
+
     const masterUser = {
       id: `USR-M-${Date.now().toString().slice(-4)}`,
       refId: 'MASTER-01',
       portal: 'master',
       subRole: 'Master Admin',
-      name: name.trim(),
-      email: email.trim().toLowerCase(),
-      password,
-      phone: phone.trim(),
+      name: (details.masterName || details.contactPerson || 'Master Admin').trim(),
+      email: masterEmail,
+      password: masterPassword,
+      phone: (details.contactPhone || '').trim(),
       dept: 'Administration',
+      isActive: true,
     };
-    updateDb((prev) => ({
-      ...prev,
+
+    const newCollegeDb = createEmptyCollegeDb({
       initialized: true,
       masterSettings: {
-        ...prev.masterSettings,
-        institutionName: institutionName.trim(),
-        institutionCode: institutionCode.trim(),
-        educationField,
+        institutionName: details.name.trim(),
+        institutionCode: cleanCode,
+        institutionLogoDataUrl: details.logoDataUrl || '',
+        institutionLogoName: details.logoName || '',
+        institutionTagline: details.tagline || '',
+        institutionAddress: [details.address, details.city, details.state].filter(Boolean).join(', '),
+        educationField: details.educationField || 'Engineering',
         terminology: {
           idLabel: preset.idLabel,
           deptLabel: preset.deptLabel,
@@ -225,22 +432,236 @@ export function StoreProvider({ portalRole, children }) {
           projectLabel: preset.projectLabel,
         },
         semesters: [...preset.semesters],
-        academicYear: academicYear.trim() || '2026-2027',
+        academicYear: (details.academicYear || '2026-2027').trim(),
         activeSemester: preset.semesters[0],
       },
-      officeRoles: prev.officeRoles.length
-        ? prev.officeRoles
-        : DEFAULT_OFFICE_ROLE_TEMPLATES.map((r, i) => ({ id: `ROLE-${i + 1}`, ...r })),
-      teacherRoles: (prev.teacherRoles && prev.teacherRoles.length)
-        ? prev.teacherRoles
-        : DEFAULT_TEACHER_ROLE_TEMPLATES.map((r, i) => ({ id: `TROLE-${i + 1}`, ...r })),
-      workerRoles: (prev.workerRoles && prev.workerRoles.length)
-        ? prev.workerRoles
-        : DEFAULT_COLLEGE_WORKER_ROLE_TEMPLATES.map((r, i) => ({ id: `WROLE-${i + 1}`, ...r })),
-      users: [masterUser, ...prev.users.filter((u) => u.portal !== 'master')],
-    }), `Institution (${preset.label}) & Master Admin initialized!`);
-    localStorage.setItem(authStorageKey, JSON.stringify(masterUser));
-    setCurrentUser(masterUser);
+      officeRoles: DEFAULT_OFFICE_ROLE_TEMPLATES.map((r, i) => ({ id: `ROLE-${i + 1}`, ...r })),
+      teacherRoles: DEFAULT_TEACHER_ROLE_TEMPLATES.map((r, i) => ({ id: `TROLE-${i + 1}`, ...r })),
+      workerRoles: DEFAULT_COLLEGE_WORKER_ROLE_TEMPLATES.map((r, i) => ({ id: `WROLE-${i + 1}`, ...r })),
+      users: [masterUser],
+    });
+
+    const collegeMeta = {
+      id: collegeId,
+      code: cleanCode,
+      name: details.name.trim(),
+      educationField: details.educationField || 'Engineering',
+      city: (details.city || '').trim(),
+      state: (details.state || '').trim(),
+      address: (details.address || '').trim(),
+      tagline: (details.tagline || '').trim(),
+      contactPerson: (details.contactPerson || masterUser.name).trim(),
+      contactPhone: (details.contactPhone || '').trim(),
+      contactEmail: (details.contactEmail || masterEmail).trim().toLowerCase(),
+      logoDataUrl: details.logoDataUrl || '',
+      plan: details.plan || 'Pro',
+      status: details.status || 'Active',
+      maxStudents: Number(details.maxStudents) || 3000,
+      validUpto: details.validUpto || '',
+      physicalAgreementRef: (details.physicalAgreementRef || '').trim(),
+      notes: (details.notes || '').trim(),
+      masterName: masterUser.name,
+      masterEmail,
+      masterPassword,
+      createdAt: new Date().toISOString().slice(0, 10),
+    };
+
+    updatePlatform((prev) => ({
+      ...prev,
+      colleges: [collegeMeta, ...(prev.colleges || [])],
+      collegeDbs: { ...prev.collegeDbs, [collegeId]: newCollegeDb },
+      platformAuditLogs: [
+        {
+          id: `AUD-${Date.now().toString().slice(-5)}`,
+          action: 'College Onboarded',
+          target: `${collegeMeta.name} (${collegeMeta.code})`,
+          by: currentUser?.name || prev.founder?.name || 'Founder',
+          at: new Date().toLocaleString(),
+        },
+        ...(prev.platformAuditLogs || []),
+      ],
+    }), `College "${collegeMeta.name}" provisioned & Master login issued!`);
+
+    selectCollege(collegeId);
+    return { ok: true, college: collegeMeta, masterUser };
+  };
+
+  const updateCollegeMeta = (collegeId, patch) => {
+    updatePlatform((prev) => {
+      const existingDb = prev.collegeDbs?.[collegeId] || createEmptyCollegeDb();
+      const updatedColleges = (prev.colleges || []).map((c) => (c.id === collegeId ? { ...c, ...patch } : c));
+      const nextDb = {
+        ...existingDb,
+        masterSettings: {
+          ...existingDb.masterSettings,
+          institutionName: patch.name ?? existingDb.masterSettings.institutionName,
+          institutionLogoDataUrl: patch.logoDataUrl ?? existingDb.masterSettings.institutionLogoDataUrl,
+          institutionAddress: patch.address !== undefined
+            ? [patch.address, patch.city, patch.state].filter(Boolean).join(', ')
+            : existingDb.masterSettings.institutionAddress,
+        },
+      };
+      return {
+        ...prev,
+        colleges: updatedColleges,
+        collegeDbs: { ...prev.collegeDbs, [collegeId]: nextDb },
+      };
+    }, 'College details updated!');
+  };
+
+  const toggleCollegeStatus = (collegeId, nextStatus) => {
+    updatePlatform((prev) => {
+      const target = (prev.colleges || []).find((c) => c.id === collegeId);
+      return {
+        ...prev,
+        colleges: (prev.colleges || []).map((c) => (c.id === collegeId ? { ...c, status: nextStatus } : c)),
+        platformAuditLogs: [
+          {
+            id: `AUD-${Date.now().toString().slice(-5)}`,
+            action: `License ${nextStatus}`,
+            target: target ? `${target.name} (${target.code})` : collegeId,
+            by: currentUser?.name || 'Founder',
+            at: new Date().toLocaleString(),
+          },
+          ...(prev.platformAuditLogs || []),
+        ],
+      };
+    }, `College status changed to ${nextStatus}!`);
+  };
+
+  const resetCollegeMasterCredentials = (collegeId, newEmail, newPassword, newName) => {
+    updatePlatform((prev) => {
+      const colDb = prev.collegeDbs?.[collegeId] || createEmptyCollegeDb();
+      const cleanEmail = newEmail.trim().toLowerCase();
+      const hasMaster = (colDb.users || []).some((u) => u.portal === 'master');
+      const updatedUsers = hasMaster
+        ? colDb.users.map((u) =>
+            u.portal === 'master'
+              ? { ...u, email: cleanEmail, password: newPassword, name: newName?.trim() || u.name, isActive: true }
+              : u
+          )
+        : [
+            {
+              id: `USR-M-${Date.now().toString().slice(-4)}`,
+              refId: 'MASTER-01',
+              portal: 'master',
+              subRole: 'Master Admin',
+              name: newName?.trim() || 'Master Admin',
+              email: cleanEmail,
+              password: newPassword,
+              phone: '',
+              dept: 'Administration',
+              isActive: true,
+            },
+            ...(colDb.users || []),
+          ];
+      const target = (prev.colleges || []).find((c) => c.id === collegeId);
+      return {
+        ...prev,
+        colleges: (prev.colleges || []).map((c) =>
+          c.id === collegeId ? { ...c, masterEmail: cleanEmail, masterPassword: newPassword, masterName: newName?.trim() || c.masterName } : c
+        ),
+        collegeDbs: {
+          ...prev.collegeDbs,
+          [collegeId]: { ...colDb, users: updatedUsers },
+        },
+        platformAuditLogs: [
+          {
+            id: `AUD-${Date.now().toString().slice(-5)}`,
+            action: 'Master Credentials Reissued',
+            target: target ? `${target.name} (${cleanEmail})` : collegeId,
+            by: currentUser?.name || 'Founder',
+            at: new Date().toLocaleString(),
+          },
+          ...(prev.platformAuditLogs || []),
+        ],
+      };
+    }, 'Master Portal login credentials updated!');
+  };
+
+  const deleteCollegeTenant = (collegeId) => {
+    updatePlatform((prev) => {
+      const target = (prev.colleges || []).find((c) => c.id === collegeId);
+      const nextDbs = { ...prev.collegeDbs };
+      delete nextDbs[collegeId];
+      return {
+        ...prev,
+        colleges: (prev.colleges || []).filter((c) => c.id !== collegeId),
+        collegeDbs: nextDbs,
+        platformAuditLogs: [
+          {
+            id: `AUD-${Date.now().toString().slice(-5)}`,
+            action: 'College Removed',
+            target: target ? `${target.name} (${target.code})` : collegeId,
+            by: currentUser?.name || 'Founder',
+            at: new Date().toLocaleString(),
+          },
+          ...(prev.platformAuditLogs || []),
+        ],
+      };
+    }, 'College and its isolated database removed.');
+  };
+
+  const postPlatformNotice = ({ title, body, targetCollegeId = 'ALL', priority = 'High' }) => {
+    const noticeObj = {
+      id: `PN-${Date.now().toString().slice(-5)}`,
+      title: title.trim(),
+      body: body.trim(),
+      targetCollegeId,
+      priority,
+      postedBy: `${currentUser?.name || 'Platform Founder'} (Founder)`,
+      date: new Date().toISOString().slice(0, 10),
+    };
+    updatePlatform((prev) => {
+      const nextDbs = { ...prev.collegeDbs };
+      (prev.colleges || []).forEach((col) => {
+        if (targetCollegeId === 'ALL' || targetCollegeId === col.id) {
+          const cdb = nextDbs[col.id] || createEmptyCollegeDb();
+          nextDbs[col.id] = {
+            ...cdb,
+            globalNotices: [
+              {
+                id: `N-FND-${Date.now().toString().slice(-4)}`,
+                title: `[Founder Notice] ${noticeObj.title}`,
+                body: noticeObj.body,
+                audience: 'All Portals',
+                priority: noticeObj.priority,
+                postedBy: noticeObj.postedBy,
+                date: noticeObj.date,
+              },
+              ...(cdb.globalNotices || []),
+            ],
+          };
+        }
+      });
+      return {
+        ...prev,
+        collegeDbs: nextDbs,
+        platformNotices: [noticeObj, ...(prev.platformNotices || [])],
+      };
+    }, targetCollegeId === 'ALL' ? 'Platform notice delivered to ALL colleges!' : 'Notice delivered to selected college!');
+  };
+
+  // Standalone Master Bootstrap (only used when no Founder has provisioned colleges yet)
+  const bootstrapMaster = ({ institutionName, institutionCode, educationField = 'Engineering', academicYear, name, email, password, phone }) => {
+    const res = onboardCollege({
+      name: institutionName,
+      code: institutionCode,
+      educationField,
+      academicYear,
+      masterName: name,
+      contactPerson: name,
+      masterEmail: email,
+      masterPassword: password,
+      contactPhone: phone,
+      plan: 'Enterprise',
+      status: 'Active',
+    });
+    if (res.ok) {
+      const sessionUser = { ...res.masterUser, collegeId: res.college.id };
+      localStorage.setItem(authStorageKey, JSON.stringify(sessionUser));
+      setCurrentUser(sessionUser);
+    }
   };
 
   const configureGitHubSync = async (newCfg) => {
@@ -250,7 +671,7 @@ export function StoreProvider({ portalRole, children }) {
   };
 
   const createCloudGist = async (token) => {
-    const created = await createGitHubSyncGist(token, db);
+    const created = await createGitHubSyncGist(token, platform);
     const cfg = { token: token.trim().replace(/^Bearer\s+/i, ''), gistId: created.gistId, autoSync: true, htmlUrl: created.htmlUrl };
     saveGitHubSyncConfig(cfg);
     setGhConfig(cfg);
@@ -269,54 +690,110 @@ export function StoreProvider({ portalRole, children }) {
       setSyncMeta((s) => ({ ...s, state: 'syncing', error: '' }));
       const now = Date.now();
       lastUpdatedRef.current = now;
-      await pushToGitHubGist(cfg, db, now);
+      await pushToGitHubGist(cfg, platform, now);
       setSyncMeta({ state: 'synced', source: 'GitHub Gist Cloud', lastSyncTime: new Date().toLocaleTimeString(), error: '' });
-      showToast('Pushed database to GitHub Cloud');
+      showToast('Pushed multi-college database to GitHub Cloud');
     } catch (err) {
       setSyncMeta((s) => ({ ...s, state: 'error', error: err.message }));
       showToast(err.message, 'error');
     }
   };
 
-  // Complete 4-portal Factory Reset: wipes local DB, all 4 portal sessions, local relay, and linked GitHub Gist
+  // Reset: On Founder Portal wipes entire platform; on Master Portal resets only active college (or whole platform if no Founder exists)
   const wipeAllData = async () => {
     const now = Date.now();
     lastUpdatedRef.current = now;
-    setDb(EMPTY_DB);
-    saveLocalState(EMPTY_DB, now);
-    clearAllPortalAuthSessions();
-    setCurrentUser(null);
-    broadcastLocalUpdate(EMPTY_DB, now);
-    broadcastFactoryReset(now);
-    pushToLocalRelay(EMPTY_DB, now);
-
-    const cfg = getGitHubSyncConfig();
-    if (cfg?.token && cfg?.gistId) {
-      try {
-        setSyncMeta((s) => ({ ...s, state: 'syncing', error: '' }));
-        await pushToGitHubGist(cfg, EMPTY_DB, now);
-        setSyncMeta({ state: 'synced', source: 'GitHub Gist Cloud (Reset)', lastSyncTime: new Date().toLocaleTimeString(), error: '' });
-      } catch (err) {
-        setSyncMeta((s) => ({ ...s, state: 'error', error: err.message }));
+    if (portalRole === 'founder' || !platform.founder) {
+      setPlatform(EMPTY_PLATFORM);
+      setActiveCollegeIdState('');
+      saveLocalState(EMPTY_PLATFORM, now);
+      clearAllPortalAuthSessions();
+      setCurrentUser(null);
+      broadcastLocalUpdate(EMPTY_PLATFORM, now);
+      broadcastFactoryReset(now);
+      pushToLocalRelay(EMPTY_PLATFORM, now);
+      const cfg = getGitHubSyncConfig();
+      if (cfg?.token && cfg?.gistId) {
+        try {
+          await pushToGitHubGist(cfg, EMPTY_PLATFORM, now);
+        } catch { /* ignore */ }
       }
+      showToast('Entire platform reset and cleared.');
+      return;
     }
-    showToast('All 5 portals have been reset and all data cleared. Set up a new Master Admin.');
+    // Reset only the active college's operational data while keeping Founder & other colleges intact
+    if (activeCollegeId) {
+      updatePlatform((prev) => {
+        const nextDbs = { ...prev.collegeDbs };
+        const colMeta = (prev.colleges || []).find((c) => c.id === activeCollegeId);
+        nextDbs[activeCollegeId] = createEmptyCollegeDb({
+          initialized: true,
+          masterSettings: {
+            institutionName: colMeta?.name || '',
+            institutionCode: colMeta?.code || '',
+            educationField: colMeta?.educationField || 'Engineering',
+          },
+          officeRoles: DEFAULT_OFFICE_ROLE_TEMPLATES.map((r, i) => ({ id: `ROLE-${i + 1}`, ...r })),
+          teacherRoles: DEFAULT_TEACHER_ROLE_TEMPLATES.map((r, i) => ({ id: `TROLE-${i + 1}`, ...r })),
+          workerRoles: DEFAULT_COLLEGE_WORKER_ROLE_TEMPLATES.map((r, i) => ({ id: `WROLE-${i + 1}`, ...r })),
+          users: (prev.collegeDbs?.[activeCollegeId]?.users || []).filter((u) => u.portal === 'master'),
+        });
+        return { ...prev, collegeDbs: nextDbs };
+      }, 'Active college operational data cleared (Master login & Founder data preserved).');
+    }
   };
 
-  const login = (email, password) => {
+  const login = (email, password, targetCollegeId = activeCollegeId) => {
     const cleanEmail = email.trim().toLowerCase();
-    const match = db.users.find((u) => u.email.toLowerCase() === cleanEmail && u.password === password);
-    if (!match) return { ok: false, error: 'Invalid email or password. Make sure your account has been created in Master or College Portal.' };
+
+    if (portalRole === 'founder') {
+      if (!platform.founder) return { ok: false, error: 'Founder account not initialized yet.' };
+      if (platform.founder.email.toLowerCase() !== cleanEmail || platform.founder.password !== password) {
+        return { ok: false, error: 'Invalid Founder email or password.' };
+      }
+      const userSession = {
+        id: platform.founder.id,
+        refId: platform.founder.id,
+        portal: 'founder',
+        subRole: 'Platform Founder',
+        name: platform.founder.name,
+        email: platform.founder.email,
+        phone: platform.founder.phone || '',
+        companyName: platform.founder.companyName || platform.platformName,
+      };
+      localStorage.setItem(authStorageKey, JSON.stringify(userSession));
+      setCurrentUser(userSession);
+      showToast(`Signed in as Founder — ${userSession.name}`);
+      return { ok: true, user: userSession };
+    }
+
+    const colId = targetCollegeId || activeCollegeId || platform.colleges?.[0]?.id;
+    const colMeta = (platform.colleges || []).find((c) => c.id === colId);
+    if (!colMeta) {
+      return { ok: false, error: 'No college selected or provisioned yet. Ask the Platform Founder to onboard your college.' };
+    }
+    if (colMeta.status === 'Suspended') {
+      return { ok: false, error: `Access for ${colMeta.name} (${colMeta.code}) is currently Suspended by the Platform Founder.` };
+    }
+
+    const colDb = platform.collegeDbs?.[colId] || createEmptyCollegeDb();
+    const match = (colDb.users || []).find((u) => u.email.toLowerCase() === cleanEmail && u.password === password);
+    if (!match) {
+      return { ok: false, error: `Invalid email or password for ${colMeta.name}. Verify you selected the right college.` };
+    }
     if (match.isActive === false) {
-      return { ok: false, error: 'This account is currently Deactivated. Please contact Master or College Administration to activate it.' };
+      return { ok: false, error: 'This account is currently Deactivated. Please contact Administration.' };
     }
     if (match.portal !== portalRole) {
       return { ok: false, error: `This account belongs to the ${match.portal.toUpperCase()} portal (${match.subRole}), not this portal.` };
     }
-    localStorage.setItem(authStorageKey, JSON.stringify(match));
-    setCurrentUser(match);
-    showToast(`Signed in as ${match.name} (${match.subRole})`);
-    return { ok: true, user: match };
+
+    selectCollege(colId);
+    const sessionUser = { ...match, collegeId: colId };
+    localStorage.setItem(authStorageKey, JSON.stringify(sessionUser));
+    setCurrentUser(sessionUser);
+    showToast(`Signed in to ${colMeta.name} as ${match.name} (${match.subRole})`);
+    return { ok: true, user: sessionUser };
   };
 
   const logout = () => {
@@ -326,27 +803,28 @@ export function StoreProvider({ portalRole, children }) {
   };
 
   const generateOtp = (email) => {
-    const user = db.users.find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
-    if (!user) return { ok: false, error: 'No registered user found with this email.' };
+    const user = (db.users || []).find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
+    if (!user) return { ok: false, error: 'No registered user found with this email in the selected college.' };
     const otp = String(Math.floor(100000 + Math.random() * 900000));
     updateDb((prev) => ({
       ...prev,
-      otpLogs: [{ id: `OTP-${Date.now().toString().slice(-4)}`, email: user.email, otp, status: 'Sent', timestamp: new Date().toLocaleString() }, ...prev.otpLogs],
+      otpLogs: [{ id: `OTP-${Date.now().toString().slice(-4)}`, email: user.email, otp, status: 'Sent', timestamp: new Date().toLocaleString() }, ...(prev.otpLogs || [])],
     }));
     return { ok: true, otp };
   };
 
   const resetPasswordWithOtp = (email, otp, newPassword) => {
-    const log = db.otpLogs.find((l) => l.email.toLowerCase() === email.trim().toLowerCase() && l.otp === otp.trim());
+    const log = (db.otpLogs || []).find((l) => l.email.toLowerCase() === email.trim().toLowerCase() && l.otp === otp.trim());
     if (!log) return { ok: false, error: 'Invalid OTP code.' };
+    const clean = email.trim().toLowerCase();
     updateDb((prev) => ({
       ...prev,
-      users: prev.users.map((u) => (u.email.toLowerCase() === email.trim().toLowerCase() ? { ...u, password: newPassword } : u)),
-      teachers: prev.teachers.map((t) => (t.email.toLowerCase() === email.trim().toLowerCase() ? { ...t, password: newPassword } : t)),
-      students: prev.students.map((s) => (s.email.toLowerCase() === email.trim().toLowerCase() ? { ...s, password: newPassword } : s)),
-      officeWorkers: prev.officeWorkers.map((w) => (w.email.toLowerCase() === email.trim().toLowerCase() ? { ...w, password: newPassword } : w)),
-      collegeWorkers: (prev.collegeWorkers || []).map((w) => (w.email.toLowerCase() === email.trim().toLowerCase() ? { ...w, password: newPassword } : w)),
-      otpLogs: prev.otpLogs.map((l) => (l.id === log.id ? { ...l, status: 'Verified & Reset' } : l)),
+      users: prev.users.map((u) => (u.email.toLowerCase() === clean ? { ...u, password: newPassword } : u)),
+      teachers: prev.teachers.map((t) => (t.email.toLowerCase() === clean ? { ...t, password: newPassword } : t)),
+      students: prev.students.map((s) => (s.email.toLowerCase() === clean ? { ...s, password: newPassword } : s)),
+      officeWorkers: prev.officeWorkers.map((w) => (w.email.toLowerCase() === clean ? { ...w, password: newPassword } : w)),
+      collegeWorkers: (prev.collegeWorkers || []).map((w) => (w.email.toLowerCase() === clean ? { ...w, password: newPassword } : w)),
+      otpLogs: (prev.otpLogs || []).map((l) => (l.id === log.id ? { ...l, status: 'Verified & Reset' } : l)),
     }), 'Password updated across all portals!');
     return { ok: true };
   };
@@ -354,8 +832,23 @@ export function StoreProvider({ portalRole, children }) {
   return (
     <StoreContext.Provider
       value={{
+        // Active College DB (100% compatible with all existing 5 portals)
         db,
         updateDb,
+        // Multi-College Founder Platform API
+        platform,
+        updatePlatform,
+        activeCollege,
+        activeCollegeId,
+        selectCollege,
+        bootstrapFounder,
+        onboardCollege,
+        updateCollegeMeta,
+        toggleCollegeStatus,
+        resetCollegeMasterCredentials,
+        deleteCollegeTenant,
+        postPlatformNotice,
+        // Existing Auth & Sync API
         bootstrapMaster,
         wipeAllData,
         portalRole,

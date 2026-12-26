@@ -213,6 +213,7 @@ export const DEFAULT_FACILITY_OPTIONS = {
   spaceTypes: ['Classroom', 'Practical / Computer Lab', 'Seminar Hall', 'Auditorium', 'HOD Cabin', 'Faculty Staff Room', 'Research / Incubation Lab', 'Exam Cell / Store'],
   buildingAmenities: ['Wi-Fi', 'Power Backup / Generator', 'CCTV Surveillance', 'RO Drinking Water', 'Lift / Elevator', 'Fire Safety', 'Wheelchair Ramp', 'AC / Ventilation', 'Smartboard / Projector'],
   requestCategories: ['Portal Feature / Option Update', 'Profile / Record Correction', 'Role / Access Permission', 'Hostel / Room / Mess Update', 'Vehicle / Bus Route Update', 'Building / Lab / Maintenance', 'Academic / Timetable Change', 'Fee / Certificate Correction', 'Other Request'],
+  holidayLeaveTypes: ['Festival / Holiday Leave', 'Weekend Home Visit', 'Semester / Vacation Break', 'Family Function / Event', 'Medical / Emergency Leave', 'Academic / Competition Travel'],
 };
 
 export const DEFAULT_RULE_TEMPLATES = [
@@ -334,7 +335,7 @@ export const DEFAULT_ADMISSION_OPTIONS = {
 };
 
 export const EMPTY_DB = {
-  version: '14.0.0',
+  version: '15.0.0',
   initialized: false,
   masterSettings: {
     institutionName: '',
@@ -430,6 +431,8 @@ export const EMPTY_DB = {
   buildingRooms: [],
   buildingMaintenance: [],
   portalUpdateRequests: [],
+  hostelHolidayLeaves: [],
+  messAttendance: [],
   otpLogs: [],
 };
 
@@ -682,4 +685,197 @@ export function getCollegeWorkerEffectiveModules(db, worker) {
   });
 
   return Array.from(moduleSet);
+}
+
+
+export const COLLEGE_PLAN_TIERS = ['Standard', 'Pro', 'Enterprise', 'Trial / Pilot'];
+
+export const EMPTY_PLATFORM = {
+  version: '15.0.0',
+  platformName: 'Campus Sync Platform',
+  founder: null, // { id, name, email, password, phone, companyName, createdAt }
+  colleges: [],  // [{ id, code, name, educationField, city, state, address, contactPerson, contactPhone, contactEmail, logoDataUrl, plan, status, maxStudents, validUpto, physicalAgreementRef, notes, masterEmail, masterPassword, createdAt }]
+  collegeDbs: {}, // { [collegeId]: { ...EMPTY_DB } }
+  platformAuditLogs: [],
+  platformNotices: [],
+};
+
+export function createEmptyCollegeDb(overrides = {}) {
+  return {
+    ...EMPTY_DB,
+    ...overrides,
+    masterSettings: {
+      ...EMPTY_DB.masterSettings,
+      ...(overrides.masterSettings || {}),
+      terminology: {
+        ...EMPTY_DB.masterSettings.terminology,
+        ...(overrides.masterSettings?.terminology || {}),
+      },
+      serviceOptions: {
+        ...DEFAULT_SERVICE_OPTIONS,
+        ...(overrides.masterSettings?.serviceOptions || {}),
+      },
+      admissionOptions: {
+        ...DEFAULT_ADMISSION_OPTIONS,
+        ...(overrides.masterSettings?.admissionOptions || {}),
+      },
+      facilityOptions: {
+        ...DEFAULT_FACILITY_OPTIONS,
+        ...(overrides.masterSettings?.facilityOptions || {}),
+      },
+      masterProfile: {
+        ...EMPTY_DB.masterSettings.masterProfile,
+        ...(overrides.masterSettings?.masterProfile || {}),
+      },
+    },
+    timetable: {
+      ...EMPTY_DB.timetable,
+      ...(overrides.timetable || {}),
+    },
+  };
+}
+
+/**
+ * Seamlessly normalizes either a new v15 multi-college platform object OR a legacy single-college DB
+ * so older backups / GitHub Gists never break or lose data.
+ */
+export function normalizePlatformState(raw) {
+  if (!raw || typeof raw !== 'object') {
+    return { ...EMPTY_PLATFORM, colleges: [], collegeDbs: {}, platformAuditLogs: [], platformNotices: [] };
+  }
+
+  // Already a multi-college platform store
+  if (Array.isArray(raw.colleges) && raw.collegeDbs && typeof raw.collegeDbs === 'object') {
+    const normalizedDbs = {};
+    Object.keys(raw.collegeDbs).forEach((cid) => {
+      normalizedDbs[cid] = createEmptyCollegeDb(raw.collegeDbs[cid]);
+    });
+    return {
+      ...EMPTY_PLATFORM,
+      ...raw,
+      colleges: raw.colleges,
+      collegeDbs: normalizedDbs,
+      platformAuditLogs: Array.isArray(raw.platformAuditLogs) ? raw.platformAuditLogs : [],
+      platformNotices: Array.isArray(raw.platformNotices) ? raw.platformNotices : [],
+    };
+  }
+
+  // Legacy single-college DB migration
+  const looksLikeLegacy = Boolean(
+    raw.initialized ||
+    (Array.isArray(raw.users) && raw.users.length > 0) ||
+    (raw.masterSettings && raw.masterSettings.institutionName)
+  );
+  if (looksLikeLegacy) {
+    const dbObj = createEmptyCollegeDb(raw);
+    const code = (dbObj.masterSettings.institutionCode || dbObj.masterSettings.institutionName || 'COL01')
+      .replace(/[^a-zA-Z0-9]/g, '')
+      .toUpperCase()
+      .slice(0, 10) || 'COL01';
+    const collegeId = `COL-${code}`;
+    const masterUser = (dbObj.users || []).find((u) => u.portal === 'master');
+    const collegeMeta = {
+      id: collegeId,
+      code,
+      name: dbObj.masterSettings.institutionName || 'Primary Institution',
+      educationField: dbObj.masterSettings.educationField || 'Engineering',
+      city: '',
+      state: '',
+      address: dbObj.masterSettings.institutionAddress || '',
+      contactPerson: masterUser?.name || 'Master Admin',
+      contactPhone: masterUser?.phone || '',
+      contactEmail: masterUser?.email || '',
+      logoDataUrl: dbObj.masterSettings.institutionLogoDataUrl || '',
+      plan: 'Enterprise',
+      status: 'Active',
+      maxStudents: 5000,
+      validUpto: '',
+      physicalAgreementRef: 'MIGRATED-EXISTING',
+      notes: 'Auto-migrated existing campus database',
+      masterEmail: masterUser?.email || '',
+      masterPassword: masterUser?.password || '',
+      createdAt: new Date().toISOString().slice(0, 10),
+    };
+    return {
+      ...EMPTY_PLATFORM,
+      colleges: [collegeMeta],
+      collegeDbs: { [collegeId]: dbObj },
+    };
+  }
+
+  return { ...EMPTY_PLATFORM, colleges: [], collegeDbs: {}, platformAuditLogs: [], platformNotices: [] };
+}
+
+/**
+ * Computes whether an allotted mess member is Coming (true) or Not Coming (false)
+ * for a given date + mealSlot, combining:
+ *   1. Explicit daily Mess Coming / Not Coming confirmation (`messAttendance`)
+ *   2. Active Hostel Holiday Leave with `autoSkipMess` (`hostelHolidayLeaves`)
+ *   3. Legacy `messRequirements` Skip / Opt-Out entries
+ *   4. Default Coming (allotted member)
+ */
+export function getStudentMessStatusForSlot(db, memberRefId, date, mealSlot) {
+  const attendance = db?.messAttendance || [];
+  // 1a. Specific slot mark takes highest priority
+  const slotMark = attendance.find(
+    (a) => a.memberRefId === memberRefId && a.date === date && a.mealSlot === mealSlot
+  );
+  if (slotMark) {
+    return {
+      attending: Boolean(slotMark.attending),
+      explicit: true,
+      source: slotMark.attending ? 'Confirmed Coming' : 'Confirmed Not Coming',
+      notes: slotMark.notes || '',
+    };
+  }
+  // 1b. Full-day mark for that date
+  const dayMark = attendance.find(
+    (a) => a.memberRefId === memberRefId && a.date === date && a.mealSlot === 'ALL'
+  );
+  if (dayMark) {
+    return {
+      attending: Boolean(dayMark.attending),
+      explicit: true,
+      source: dayMark.attending ? 'Confirmed Coming (Full Day)' : 'Confirmed Not Coming (Full Day)',
+      notes: dayMark.notes || '',
+    };
+  }
+  // 2. Active Hostel Holiday Leave covering `date` with autoSkipMess
+  const holidayLeave = (db?.hostelHolidayLeaves || []).find(
+    (lv) =>
+      lv.usn === memberRefId &&
+      lv.autoSkipMess !== false &&
+      lv.status !== 'Rejected' &&
+      lv.fromDate &&
+      lv.toDate &&
+      lv.fromDate <= date &&
+      date <= lv.toDate
+  );
+  if (holidayLeave) {
+    return {
+      attending: false,
+      explicit: true,
+      source: `Hostel Holiday Leave (${holidayLeave.leaveType || 'Holiday'})`,
+      notes: `${holidayLeave.fromDate} to ${holidayLeave.toDate}`,
+    };
+  }
+  // 3. Legacy Mess Opt-Out requirement
+  const optOut = (db?.messRequirements || []).find(
+    (r) => r.memberRefId === memberRefId && r.date === date && r.mealSlot === mealSlot && r.requestType === 'Skip / Opt-Out'
+  );
+  if (optOut) {
+    return {
+      attending: false,
+      explicit: true,
+      source: 'Mess Opt-Out Request',
+      notes: optOut.notes || '',
+    };
+  }
+  // 4. Default allotted coming
+  return {
+    attending: true,
+    explicit: false,
+    source: 'Default (Allotted)',
+    notes: '',
+  };
 }
