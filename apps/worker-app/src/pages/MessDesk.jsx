@@ -3,6 +3,7 @@ import { Utensils, Users, ClipboardList, ShieldAlert, Plus, CheckCircle2, Trash2
 import {
   useCampusStore,
   getFacilityOptions,
+  getStudentMessStatusForSlot,
   PageHeader,
   StatCard,
   EmptyState,
@@ -15,6 +16,8 @@ export default function MessDesk({ worker }) {
 
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().slice(0, 10));
   const [unitFilter, setUnitFilter] = useState(worker?.assignedMessUnit || '');
+  const [rosterSlot, setRosterSlot] = useState(facOpts.mealSlots[0] || '');
+  const [rosterFilter, setRosterFilter] = useState('all'); // all | coming | not_coming
 
   const [menuForm, setMenuForm] = useState({
     date: new Date().toISOString().slice(0, 10),
@@ -99,21 +102,37 @@ export default function MessDesk({ worker }) {
     (r) => r.date === selectedDate && (!unitFilter || r.messUnit === unitFilter)
   );
 
-  // Requirement-based calculation per Meal Slot
+  // Requirement-based calculation per Meal Slot (combines Coming/Not Coming marks + Hostel Holiday Auto-Skip + Opt-Outs + Guests)
   const slotRequirements = useMemo(() => {
     return facOpts.mealSlots.map((slot) => {
+      const memberStatuses = messMembers.map((m) => getStudentMessStatusForSlot(db, m.refId, selectedDate, slot));
+      const confirmedComing = memberStatuses.filter((st) => st.attending && st.explicit).length;
+      const notComing = memberStatuses.filter((st) => !st.attending).length;
+      const defaultComing = memberStatuses.filter((st) => st.attending && !st.explicit).length;
+
       const slotReqs = dateRequirements.filter((r) => r.mealSlot === slot);
-      const optOuts = slotReqs
-        .filter((r) => r.requestType === 'Skip / Opt-Out')
-        .reduce((acc, r) => acc + Math.abs(Number(r.countDelta) || 1), 0);
       const extras = slotReqs
         .filter((r) => r.requestType === 'Extra / Event Guests' || r.requestType === 'Guest Meal')
         .reduce((acc, r) => acc + Math.abs(Number(r.countDelta) || 1), 0);
       const specialDiets = slotReqs.filter((r) => r.requestType === 'Special / Medical Diet').length;
-      const netRequired = Math.max(0, messMembers.length - optOuts + extras);
-      return { slot, base: messMembers.length, optOuts, extras, specialDiets, netRequired };
+      const netRequired = Math.max(0, confirmedComing + defaultComing + extras);
+      return { slot, base: messMembers.length, confirmedComing, notComing, defaultComing, extras, specialDiets, netRequired };
     });
-  }, [facOpts.mealSlots, dateRequirements, messMembers.length]);
+  }, [db, facOpts.mealSlots, dateRequirements, messMembers, selectedDate]);
+
+  const activeRosterSlot = rosterSlot || facOpts.mealSlots[0] || '';
+  const memberAttendanceRows = useMemo(() => {
+    return messMembers
+      .map((m) => ({
+        ...m,
+        statusInfo: getStudentMessStatusForSlot(db, m.refId, selectedDate, activeRosterSlot),
+      }))
+      .filter((row) => {
+        if (rosterFilter === 'coming') return row.statusInfo.attending;
+        if (rosterFilter === 'not_coming') return !row.statusInfo.attending;
+        return true;
+      });
+  }, [db, messMembers, selectedDate, activeRosterSlot, rosterFilter]);
 
   const messRules = (db.facilityRules || []).filter(
     (r) => r.isActive !== false && (/mess/i.test(r.domain || '') || (r.applicableRoles || []).some((ar) => workerRoles.includes(ar)))
@@ -222,9 +241,10 @@ export default function MessDesk({ worker }) {
               <tr>
                 <th>Meal Slot (Master Customizable)</th>
                 <th>Base Allotted</th>
-                <th>Opt-Outs / Skips</th>
+                <th>Confirmed Coming</th>
+                <th>Not Coming (No / Holiday / Opt-Out)</th>
+                <th>Unmarked (Default)</th>
                 <th>Extra / Guests</th>
-                <th>Special Diet Notes</th>
                 <th>Net Meals Required to Cook</th>
               </tr>
             </thead>
@@ -233,9 +253,10 @@ export default function MessDesk({ worker }) {
                 <tr key={row.slot}>
                   <td><strong>{row.slot}</strong></td>
                   <td>{row.base}</td>
-                  <td><span className="badge badge-warning">-{row.optOuts}</span></td>
-                  <td><span className="badge badge-info">+{row.extras}</span></td>
-                  <td>{row.specialDiets}</td>
+                  <td><span className="badge badge-success">{row.confirmedComing} Yes</span></td>
+                  <td><span className="badge badge-danger">-{row.notComing} No</span></td>
+                  <td>{row.defaultComing}</td>
+                  <td><span className="badge badge-info">+{row.extras}</span> {row.specialDiets > 0 ? <span className="card-sub">({row.specialDiets} special)</span> : null}</td>
                   <td><span className="badge badge-success" style={{ fontSize: 13 }}>{row.netRequired} Meals</span></td>
                 </tr>
               ))}
@@ -245,6 +266,51 @@ export default function MessDesk({ worker }) {
       </div>
 
       
+      
+      {/* STUDENT-WISE COMING VS NOT COMING ROSTER (LIVE FROM STUDENT PORTAL & HOSTEL HOLIDAYS) */}
+      <div className="card stack">
+        <div className="card-header" style={{ marginBottom: 0 }}>
+          <div>
+            <div className="card-title">Student Mess Attendance — Coming vs. Not Coming ({selectedDate})</div>
+            <div className="card-sub">Shows each allotted student's live confirmation (including Hostel Holiday Leave auto-skips).</div>
+          </div>
+          <div className="row">
+            <select className="select" style={{ width: 210 }} value={activeRosterSlot} onChange={(e) => setRosterSlot(e.target.value)}>
+              {facOpts.mealSlots.map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+            {['all', 'coming', 'not_coming'].map((f) => (
+              <button key={f} type="button" className={`btn btn-sm ${rosterFilter === f ? 'btn-primary' : ''}`} onClick={() => setRosterFilter(f)}>
+                {f === 'all' ? 'All' : f === 'coming' ? 'Coming Only' : 'Not Coming Only'}
+              </button>
+            ))}
+          </div>
+        </div>
+        {memberAttendanceRows.length === 0 ? (
+          <EmptyState title="No Members in Filter" message="Allotted mess members matching this filter appear here." />
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>ID</th><th>Member Name</th><th>Mess Unit &amp; Diet</th><th>Coming / Not Coming</th><th>Reason / Source</th></tr></thead>
+              <tbody>
+                {memberAttendanceRows.map((row) => (
+                  <tr key={`att-${row.kind}-${row.refId}`}>
+                    <td><code>{row.idDisplay}</code> <span className="badge">{row.kind}</span></td>
+                    <td><strong>{row.name}</strong><div className="card-sub">{row.phone}</div></td>
+                    <td>{row.messUnit} • <span className="badge badge-info">{row.mealPreference}</span></td>
+                    <td>
+                      <span className={`badge ${row.statusInfo.attending ? 'badge-success' : 'badge-danger'}`}>
+                        {row.statusInfo.attending ? 'Coming (Yes)' : 'Not Coming (No)'}
+                      </span>
+                    </td>
+                    <td>{row.statusInfo.source}{row.statusInfo.notes ? ` • ${row.statusInfo.notes}` : ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
       {/* MANAGED MESS HALLS & SEATING CAPACITY (FROM MASTER PORTAL) */}
       {(db.messHalls || []).length > 0 && (
         <div className="card stack">

@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Building2, Users, ClipboardCheck, ShieldAlert, Plus, CheckCircle2, Trash2 } from 'lucide-react';
+import { Building2, Users, ClipboardCheck, ShieldAlert, Plus, CheckCircle2, Trash2, Calendar, XCircle } from 'lucide-react';
 import {
   useCampusStore,
   getFacilityOptions,
@@ -20,6 +20,7 @@ export default function HostelDesk({ worker }) {
   );
   const [search, setSearch] = useState('');
   const [roomEdit, setRoomEdit] = useState({});
+  const [leaveRemarks, setLeaveRemarks] = useState({});
   const [logForm, setLogForm] = useState({
     category: 'Night Roll Call',
     block: worker?.assignedHostelBlock || facOpts.hostelBlocks[0] || '',
@@ -155,6 +156,38 @@ export default function HostelDesk({ worker }) {
     }), 'Hostel log status updated.');
   };
 
+
+  const holidayLeaves = (db.hostelHolidayLeaves || []).filter(
+    (lv) => !blockFilter || lv.hostelBlock === blockFilter
+  );
+
+  const actOnHolidayLeave = (id, status) => {
+    const remark = (leaveRemarks[id] || '').trim();
+    updateDb((prev) => ({
+      ...prev,
+      hostelHolidayLeaves: (prev.hostelHolidayLeaves || []).map((lv) =>
+        lv.id === id
+          ? {
+              ...lv,
+              status,
+              hostelRemarks: remark || lv.hostelRemarks || `${status} by ${currentUser.name}`,
+              hostelActionBy: currentUser.name,
+              hostelActionAt: new Date().toLocaleString(),
+            }
+          : lv
+      ),
+    }), `Hostel Holiday Leave marked "${status}"!`);
+  };
+
+  const setLeaveCheckout = (id, checkoutStatus) => {
+    updateDb((prev) => ({
+      ...prev,
+      hostelHolidayLeaves: (prev.hostelHolidayLeaves || []).map((lv) =>
+        lv.id === id ? { ...lv, checkoutStatus } : lv
+      ),
+    }), `Updated student gate status to "${checkoutStatus}"!`);
+  };
+
   const hostelLogs = (db.hostelLogs || []).filter((l) => !blockFilter || l.block === blockFilter);
 
   return (
@@ -195,6 +228,67 @@ export default function HostelDesk({ worker }) {
       </div>
 
       
+      
+      {/* HOSTELLER HOLIDAY LEAVE REQUESTS (SYNCED WITH STUDENT & MASTER PORTALS) */}
+      <div className="card stack">
+        <div className="card-header" style={{ marginBottom: 0 }}>
+          <div className="row">
+            <Calendar size={16} color="var(--accent)" />
+            <span className="card-title">Hosteller Holiday Leave Requests ({holidayLeaves.length})</span>
+          </div>
+          <span className="badge badge-warning">{holidayLeaves.filter((l) => l.status === 'Pending Hostel').length} Pending</span>
+        </div>
+
+        {holidayLeaves.length === 0 ? (
+          <EmptyState title="No Hosteller Holiday Leave Requests" message="Holiday leave requests raised by hostellers in Student Portal appear here and in Master Portal." />
+        ) : (
+          <div className="stack">
+            {holidayLeaves.map((lv) => (
+              <div key={lv.id} className="ticket-row-card">
+                <div className="row" style={{ justifyContent: 'space-between' }}>
+                  <div className="row">
+                    <code>{lv.id}</code>
+                    <strong>{lv.studentName}</strong>
+                    <span className="badge badge-info">{lv.hostelBlock} {lv.hostelRoomNo ? `• ${lv.hostelRoomNo}` : ''}</span>
+                    <span className="badge">{lv.leaveType}</span>
+                    {lv.autoSkipMess && <span className="badge badge-warning">Mess Auto-Skipped</span>}
+                  </div>
+                  <div className="row">
+                    <span className={`badge ${/approved/i.test(lv.status) ? 'badge-success' : /rejected/i.test(lv.status) ? 'badge-danger' : 'badge-warning'}`}>{lv.status}</span>
+                    <span className="badge badge-info">{lv.checkoutStatus || 'Not Left'}</span>
+                  </div>
+                </div>
+                <div className="card-sub">
+                  Dates: <strong>{lv.fromDate} ({lv.fromTime}) &rarr; {lv.toDate} ({lv.returnTime})</strong> &middot; Going to: <strong>{lv.destination || '—'}</strong> &middot; Parent Phone: {lv.emergencyContact || lv.parentPhone || '—'}
+                </div>
+                <div style={{ fontSize: 13 }}>Reason: {lv.reason}</div>
+                {lv.masterRemarks && (
+                  <div className="alert-panel alert-info" style={{ padding: '6px 10px', fontSize: 12.5 }}>
+                    <strong>Master Portal Note:</strong> {lv.masterRemarks}
+                  </div>
+                )}
+                <div className="custom-input-row">
+                  <input
+                    className="input"
+                    placeholder="Warden / Hostel Manager remarks..."
+                    value={leaveRemarks[lv.id] ?? ''}
+                    onChange={(e) => setLeaveRemarks((p) => ({ ...p, [lv.id]: e.target.value }))}
+                  />
+                  <button type="button" className="btn btn-sm btn-success" onClick={() => actOnHolidayLeave(lv.id, 'Approved by Hostel')}>
+                    <CheckCircle2 size={13} /> Approve
+                  </button>
+                  <button type="button" className="btn btn-sm btn-danger" onClick={() => actOnHolidayLeave(lv.id, 'Rejected')}>
+                    <XCircle size={13} /> Reject
+                  </button>
+                  <button type="button" className="btn btn-sm" onClick={() => setLeaveCheckout(lv.id, 'Left Hostel')}>Left Hostel</button>
+                  <button type="button" className="btn btn-sm btn-primary" onClick={() => setLeaveCheckout(lv.id, 'Returned')}>Returned</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* MANAGED HOSTEL BUILDINGS & ROOMS INVENTORY (FROM MASTER PORTAL) */}
       {(db.hostelBuildings || []).length > 0 && (
         <div className="card stack">
