@@ -9,6 +9,7 @@ import {
   DEFAULT_COLLEGE_WORKER_ROLE_TEMPLATES,
   createEmptyCollegeDb,
   normalizePlatformState,
+  getFounderOptions,
 } from './initialData.js';
 import { getCollegeCodeFromUrl } from './portalUrls.js';
 import {
@@ -29,6 +30,7 @@ import {
 
 const StoreContext = createContext(null);
 const THEME_KEY = 'campus_portal_v3_theme';
+const DENSITY_KEY = 'campus_portal_v16_density';
 const ACTIVE_COLLEGE_KEY = 'campus_v2_active_college_id';
 
 function resolveInitialCollegeId(plat) {
@@ -54,6 +56,7 @@ export function StoreProvider({ portalRole, children }) {
   const lastUpdatedRef = useRef(initialRaw.updatedAt);
 
   const [theme, setTheme] = useState(() => localStorage.getItem(THEME_KEY) || 'light');
+  const [density, setDensity] = useState(() => localStorage.getItem(DENSITY_KEY) || 'comfortable');
   const [relayConnected, setRelayConnected] = useState(false);
   const [ghConfig, setGhConfig] = useState(() => getGitHubSyncConfig());
   const [syncMeta, setSyncMeta] = useState({
@@ -162,6 +165,11 @@ export function StoreProvider({ portalRole, children }) {
   }, [theme, portalRole]);
 
   const toggleTheme = () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
+  useEffect(() => {
+    document.documentElement.setAttribute('data-density', density);
+    localStorage.setItem(DENSITY_KEY, density);
+  }, [density]);
+  const toggleDensity = () => setDensity((d) => (d === 'compact' ? 'comfortable' : 'compact'));
 
   const persistPlatform = useCallback((nextPlatform, toastMsg) => {
     const now = Date.now();
@@ -432,7 +440,8 @@ export function StoreProvider({ portalRole, children }) {
           projectLabel: preset.projectLabel,
         },
         semesters: [...preset.semesters],
-        academicYear: (details.academicYear || '2026-2027').trim(),
+        academicYear: (details.academicYear || platform.platformSettings?.defaultAcademicYear || '2026-2027').trim(),
+        facilityOptions: { certificateTypes: [...getFounderOptions(platform).defaultCertificateTypes] },
         activeSemester: preset.semesters[0],
       },
       officeRoles: DEFAULT_OFFICE_ROLE_TEMPLATES.map((r, i) => ({ id: `ROLE-${i + 1}`, ...r })),
@@ -642,6 +651,106 @@ export function StoreProvider({ portalRole, children }) {
     }, targetCollegeId === 'ALL' ? 'Platform notice delivered to ALL colleges!' : 'Notice delivered to selected college!');
   };
 
+
+  // ==================== MASTER -> FOUNDER PORTAL UPDATE REQUESTS ====================
+  const submitMasterToFounderRequest = (payload) => {
+    const col = activeCollege || (platform.colleges || [])[0];
+    const entry = {
+      id: `FREQ-${Date.now().toString().slice(-5)}`,
+      collegeId: col?.id || '',
+      collegeCode: col?.code || db.masterSettings?.institutionCode || 'COL',
+      collegeName: col?.name || db.masterSettings?.institutionName || 'Institution',
+      requestedByName: currentUser?.name || 'Master Admin',
+      requestedByEmail: currentUser?.email || '',
+      category: payload.category || 'New Feature / Module Request',
+      targetPortal: payload.targetPortal || 'All Portals',
+      priority: payload.priority || 'Normal',
+      title: (payload.title || '').trim(),
+      description: (payload.description || '').trim(),
+      attachmentName: payload.attachmentName || '',
+      attachmentDataUrl: payload.attachmentDataUrl || '',
+      escalatedFromRequestId: payload.escalatedFromRequestId || '',
+      status: 'Pending Founder Review',
+      releaseVersion: '',
+      founderNotes: '',
+      comments: [],
+      createdAt: new Date().toLocaleString(),
+      updatedAt: new Date().toLocaleString(),
+    };
+    updatePlatform((prev) => ({
+      ...prev,
+      founderUpdateRequests: [entry, ...(prev.founderUpdateRequests || [])],
+      platformAuditLogs: [
+        {
+          id: `AUD-${Date.now().toString().slice(-5)}`,
+          action: 'Master Request Received',
+          target: `${entry.collegeCode}: ${entry.title}`,
+          by: entry.requestedByName,
+          at: new Date().toLocaleString(),
+        },
+        ...(prev.platformAuditLogs || []),
+      ],
+    }), `Update request ${entry.id} sent to Platform Founder!`);
+    return entry;
+  };
+
+  const updateFounderRequest = (reqId, patch) => {
+    updatePlatform((prev) => {
+      const target = (prev.founderUpdateRequests || []).find((r) => r.id === reqId);
+      const nextList = (prev.founderUpdateRequests || []).map((r) =>
+        r.id === reqId
+          ? {
+              ...r,
+              ...patch,
+              handledBy: currentUser?.name || 'Platform Founder',
+              updatedAt: new Date().toLocaleString(),
+            }
+          : r
+      );
+      return {
+        ...prev,
+        founderUpdateRequests: nextList,
+        platformAuditLogs: [
+          {
+            id: `AUD-${Date.now().toString().slice(-5)}`,
+            action: `Request ${patch.status || 'Updated'}`,
+            target: target ? `${target.collegeCode}: ${target.title}` : reqId,
+            by: currentUser?.name || 'Platform Founder',
+            at: new Date().toLocaleString(),
+          },
+          ...(prev.platformAuditLogs || []),
+        ],
+      };
+    }, `Request ${reqId} updated (${patch.status || 'Saved'})!`);
+  };
+
+  const addFounderRequestComment = (reqId, text, authorRole = portalRole) => {
+    const clean = (text || '').trim();
+    if (!clean) return;
+    const msg = {
+      id: `CMT-${Date.now().toString().slice(-5)}`,
+      authorName: currentUser?.name || authorRole,
+      authorRole: authorRole === 'founder' ? 'Platform Founder' : 'Master Admin',
+      text: clean,
+      at: new Date().toLocaleString(),
+    };
+    updatePlatform((prev) => ({
+      ...prev,
+      founderUpdateRequests: (prev.founderUpdateRequests || []).map((r) =>
+        r.id === reqId
+          ? { ...r, comments: [...(r.comments || []), msg], updatedAt: new Date().toLocaleString() }
+          : r
+      ),
+    }), 'Comment posted!');
+  };
+
+  const deleteFounderRequest = (reqId) => {
+    updatePlatform((prev) => ({
+      ...prev,
+      founderUpdateRequests: (prev.founderUpdateRequests || []).filter((r) => r.id !== reqId),
+    }), 'Request deleted.');
+  };
+
   // Standalone Master Bootstrap (only used when no Founder has provisioned colleges yet)
   const bootstrapMaster = ({ institutionName, institutionCode, educationField = 'Engineering', academicYear, name, email, password, phone }) => {
     const res = onboardCollege({
@@ -848,12 +957,18 @@ export function StoreProvider({ portalRole, children }) {
         resetCollegeMasterCredentials,
         deleteCollegeTenant,
         postPlatformNotice,
+        submitMasterToFounderRequest,
+        updateFounderRequest,
+        addFounderRequestComment,
+        deleteFounderRequest,
         // Existing Auth & Sync API
         bootstrapMaster,
         wipeAllData,
         portalRole,
         theme,
         toggleTheme,
+        density,
+        toggleDensity,
         currentUser,
         login,
         logout,

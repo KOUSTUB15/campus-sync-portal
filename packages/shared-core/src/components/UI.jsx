@@ -63,6 +63,14 @@ export function BarChart({ items }) {
 }
 
 export function Modal({ open, onClose, title, boxClassName = '', children }) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose?.();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
   if (!open) return null;
   return (
     <div className="modal-backdrop" onClick={onClose}>

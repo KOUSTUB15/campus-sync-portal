@@ -214,6 +214,7 @@ export const DEFAULT_FACILITY_OPTIONS = {
   buildingAmenities: ['Wi-Fi', 'Power Backup / Generator', 'CCTV Surveillance', 'RO Drinking Water', 'Lift / Elevator', 'Fire Safety', 'Wheelchair Ramp', 'AC / Ventilation', 'Smartboard / Projector'],
   requestCategories: ['Portal Feature / Option Update', 'Profile / Record Correction', 'Role / Access Permission', 'Hostel / Room / Mess Update', 'Vehicle / Bus Route Update', 'Building / Lab / Maintenance', 'Academic / Timetable Change', 'Fee / Certificate Correction', 'Other Request'],
   holidayLeaveTypes: ['Festival / Holiday Leave', 'Weekend Home Visit', 'Semester / Vacation Break', 'Family Function / Event', 'Medical / Emergency Leave', 'Academic / Competition Travel'],
+  certificateTypes: ['Bonafide Certificate', 'Study Certificate', 'Transfer Certificate (TC)', 'Character / Conduct Certificate', 'No Objection Certificate (NOC)', 'Fee Paid / Structure Certificate', 'Internship / Industrial Visit Letter', 'Course Completion Certificate', 'Medium of Instruction Certificate', 'Provisional Degree Certificate'],
 };
 
 export const DEFAULT_RULE_TEMPLATES = [
@@ -335,7 +336,7 @@ export const DEFAULT_ADMISSION_OPTIONS = {
 };
 
 export const EMPTY_DB = {
-  version: '15.0.0',
+  version: '16.0.0',
   initialized: false,
   masterSettings: {
     institutionName: '',
@@ -388,6 +389,7 @@ export const EMPTY_DB = {
   globalNotices: [],
   studentNotifications: [],
   certificates: [],
+  certificateRequests: [],
   hallTickets: [],
   examRoles: [],
   exams: [],
@@ -690,15 +692,75 @@ export function getCollegeWorkerEffectiveModules(db, worker) {
 
 export const COLLEGE_PLAN_TIERS = ['Standard', 'Pro', 'Enterprise', 'Trial / Pilot'];
 
-export const EMPTY_PLATFORM = {
-  version: '15.0.0',
+export const DEFAULT_FOUNDER_OPTIONS = {
+  planTiers: ['Standard', 'Pro', 'Enterprise', 'Trial / Pilot'],
+  licenseStatuses: ['Active', 'Trial', 'Renewal Due', 'Suspended'],
+  founderRequestCategories: [
+    'New Feature / Module Request',
+    'Portal UI / Customization Change',
+    'License / Plan Upgrade',
+    'Student / Staff Capacity Increase',
+    'Custom Branding / Domain Setup',
+    'Bug Fix / Technical Support',
+    'Data Import / Export / Backup',
+    'Other Platform Update',
+  ],
+  defaultCertificateTypes: [
+    'Bonafide Certificate',
+    'Study Certificate',
+    'Transfer Certificate (TC)',
+    'Character / Conduct Certificate',
+    'No Objection Certificate (NOC)',
+    'Fee Paid / Structure Certificate',
+    'Internship / Industrial Visit Letter',
+    'Course Completion Certificate',
+    'Medium of Instruction Certificate',
+    'Provisional Degree Certificate',
+  ],
+  supportChannels: ['In-Portal Request Desk', 'Phone / WhatsApp Support', 'Physical Campus Visit', 'Email Support'],
+};
+
+export const DEFAULT_PLATFORM_SETTINGS = {
   platformName: 'Campus Sync Platform',
-  founder: null, // { id, name, email, password, phone, companyName, createdAt }
-  colleges: [],  // [{ id, code, name, educationField, city, state, address, contactPerson, contactPhone, contactEmail, logoDataUrl, plan, status, maxStudents, validUpto, physicalAgreementRef, notes, masterEmail, masterPassword, createdAt }]
-  collegeDbs: {}, // { [collegeId]: { ...EMPTY_DB } }
+  platformTagline: 'Multi-College Unified Academic & Operations Suite',
+  platformLogoDataUrl: '',
+  platformLogoName: '',
+  supportEmail: '',
+  supportPhone: '',
+  defaultAcademicYear: '2026-2027',
+  defaultMaxStudents: 3000,
+  handoverFooterNote: 'This official handover letter authorizes the receiving institution to administer all 5 connected campus portals under the agreed license terms.',
+};
+
+export const EMPTY_PLATFORM = {
+  version: '16.0.0',
+  platformName: 'Campus Sync Platform',
+  platformSettings: { ...DEFAULT_PLATFORM_SETTINGS },
+  founderOptions: { ...DEFAULT_FOUNDER_OPTIONS },
+  founder: null,
+  colleges: [],
+  collegeDbs: {},
+  founderUpdateRequests: [],
   platformAuditLogs: [],
   platformNotices: [],
 };
+
+export function getFounderOptions(platform) {
+  const saved = platform?.founderOptions || {};
+  const out = {};
+  Object.keys(DEFAULT_FOUNDER_OPTIONS).forEach((k) => {
+    out[k] = Array.isArray(saved[k]) && saved[k].length ? saved[k] : DEFAULT_FOUNDER_OPTIONS[k];
+  });
+  return out;
+}
+
+export function getPlatformSettings(platform) {
+  return {
+    ...DEFAULT_PLATFORM_SETTINGS,
+    ...(platform?.platformSettings || {}),
+    platformName: platform?.platformSettings?.platformName || platform?.platformName || DEFAULT_PLATFORM_SETTINGS.platformName,
+  };
+}
 
 export function createEmptyCollegeDb(overrides = {}) {
   return {
@@ -753,8 +815,11 @@ export function normalizePlatformState(raw) {
     return {
       ...EMPTY_PLATFORM,
       ...raw,
+      platformSettings: { ...DEFAULT_PLATFORM_SETTINGS, ...(raw.platformSettings || {}), platformName: raw.platformSettings?.platformName || raw.platformName || DEFAULT_PLATFORM_SETTINGS.platformName },
+      founderOptions: { ...DEFAULT_FOUNDER_OPTIONS, ...(raw.founderOptions || {}) },
       colleges: raw.colleges,
       collegeDbs: normalizedDbs,
+      founderUpdateRequests: Array.isArray(raw.founderUpdateRequests) ? raw.founderUpdateRequests : [],
       platformAuditLogs: Array.isArray(raw.platformAuditLogs) ? raw.platformAuditLogs : [],
       platformNotices: Array.isArray(raw.platformNotices) ? raw.platformNotices : [],
     };

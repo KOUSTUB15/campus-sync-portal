@@ -217,4 +217,4 @@ const landingHtml = `<!DOCTYPE html>
 fs.writeFileSync(path.join(outRoot, 'index.html'), landingHtml);
 fs.writeFileSync(path.join(outRoot, '404.html'), landingHtml);
 fs.writeFileSync(path.join(outRoot, '.nojekyll'), '');
-console.log('\nAll 6 Android-installable v15 multi-college apps built cleanly into ./dist-pages !');
+console.log('\nAll 6 Android-installable v16 multi-college apps built cleanly into ./dist-pages !');

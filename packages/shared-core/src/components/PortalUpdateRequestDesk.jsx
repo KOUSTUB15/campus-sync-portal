@@ -10,7 +10,7 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import { useCampusStore } from '../StoreContext.jsx';
-import { getFacilityOptions } from '../initialData.js';
+import { getFacilityOptions, getFounderOptions } from '../initialData.js';
 import { PageHeader, StatCard, EmptyState, FileUploadButton, DownloadFileButton } from './UI.jsx';
 
 /**
@@ -21,7 +21,8 @@ import { PageHeader, StatCard, EmptyState, FileUploadButton, DownloadFileButton 
  * - mode="master": Used in Master Portal -> manages all requests sent or escalated by College Admin.
  */
 export function PortalUpdateRequestDesk({ mode = 'submit-to-college', compact = false }) {
-  const { db, updateDb, currentUser, portalRole, showToast } = useCampusStore();
+  const { db, updateDb, platform, activeCollege, submitMasterToFounderRequest, addFounderRequestComment, currentUser, portalRole, showToast } = useCampusStore();
+  const founderOpts = getFounderOptions(platform);
   const facOpts = getFacilityOptions(db);
 
   const [subTab, setSubTab] = useState(mode === 'college-admin' ? 'incoming' : 'list');
@@ -38,6 +39,41 @@ export function PortalUpdateRequestDesk({ mode = 'submit-to-college', compact = 
     attachmentName: '',
     attachmentDataUrl: '',
   });
+
+
+  const [masterSubTab, setMasterSubTab] = useState('collegeAdmin'); // collegeAdmin | toFounder
+  const [fForm, setFForm] = useState({
+    category: founderOpts.founderRequestCategories[0] || 'New Feature / Module Request',
+    targetPortal: 'All Portals',
+    priority: 'Normal',
+    title: '',
+    description: '',
+    attachmentName: '',
+    attachmentDataUrl: '',
+  });
+  const [commentDrafts, setCommentDrafts] = useState({});
+
+  const handleSubmitToFounder = (e) => {
+    e.preventDefault();
+    if (!fForm.title.trim() || !fForm.description.trim()) return;
+    submitMasterToFounderRequest(fForm);
+    setFForm((p) => ({ ...p, title: '', description: '', attachmentName: '', attachmentDataUrl: '' }));
+  };
+
+  const escalateCollegeReqToFounder = (r) => {
+    const extraNote = (noteDrafts[r.id] || '').trim();
+    const created = submitMasterToFounderRequest({
+      category: founderOpts.founderRequestCategories[0] || 'Portal UI / Customization Change',
+      targetPortal: r.sourcePortalLabel || 'College Admin Portal',
+      priority: r.priority || 'High',
+      title: `[Escalated ${r.id}] ${r.title}`,
+      description: `${r.description}${extraNote ? `\n\nMaster Escalation Note: ${extraNote}` : ''}`,
+      attachmentName: r.attachmentName || '',
+      attachmentDataUrl: r.attachmentDataUrl || '',
+      escalatedFromRequestId: r.id,
+    });
+    handleMasterAction(r.id, `Escalated to Founder (${created.id})`);
+  };
 
   const portalLabelMap = {
     master: 'Master Portal',
@@ -422,7 +458,7 @@ export function PortalUpdateRequestDesk({ mode = 'submit-to-college', compact = 
     );
   }
 
-  // ==================== MODE 3: MASTER PORTAL (REQUESTS FROM COLLEGE ADMIN) ====================
+  // ==================== MODE 3: MASTER PORTAL (COLLEGE ADMIN REQUESTS + REQUEST UPDATE TO FOUNDER) ====================
   const masterQueue = allRequests.filter((r) => r.targetTier === 'master');
   const filteredMaster = masterQueue.filter((r) => {
     if (statusFilter === 'pending') return /pending|escalated|progress/i.test(r.status);
@@ -431,86 +467,225 @@ export function PortalUpdateRequestDesk({ mode = 'submit-to-college', compact = 
     return true;
   });
 
+  const currentCollegeId = activeCollege?.id || '';
+  const currentCollegeCode = (activeCollege?.code || db.masterSettings?.institutionCode || '').toUpperCase();
+  const myFounderReqs = (platform.founderUpdateRequests || []).filter(
+    (fr) => (currentCollegeId && fr.collegeId === currentCollegeId) || (currentCollegeCode && (fr.collegeCode || '').toUpperCase() === currentCollegeCode)
+  );
+
   return (
     <div className="stack">
       <PageHeader
-        title="College Admin Portal Requests (Master Governance)"
-        subtitle="Review and approve direct requests from College Admin as well as requests escalated from Teachers, Student & College Worker portals."
+        title="Portal Update Requests (College Admin ↔ Master ↔ Founder)"
+        subtitle="Approve/implement requests from College Admin, escalate platform-level updates to the Founder, or submit your own portal update requests directly to the Founder Portal."
       />
 
       <div className="grid-4">
-        <StatCard label="Total Master Requests" value={masterQueue.length} icon={MessageSquare} />
-        <StatCard label="Awaiting Master Action" value={masterQueue.filter((r) => /pending|escalated/i.test(r.status)).length} icon={Clock} tone="warning" />
-        <StatCard label="Implemented / Approved" value={masterQueue.filter((r) => /implemented|approved/i.test(r.status)).length} icon={CheckCircle2} tone="success" />
-        <StatCard label="All Portal Requests" value={allRequests.length} hint="Across all 5 portals" icon={ArrowUpRight} />
+        <StatCard label="College Admin Queue" value={masterQueue.length} hint={`${masterQueue.filter((r) => /pending|escalated/i.test(r.status)).length} awaiting Master`} icon={MessageSquare} />
+        <StatCard label="Sent to Founder" value={myFounderReqs.length} hint={`${myFounderReqs.filter((r) => /pending|review|progress/i.test(r.status)).length} active`} icon={Send} tone="info" />
+        <StatCard label="Founder Implemented" value={myFounderReqs.filter((r) => /implemented|approved/i.test(r.status)).length} icon={CheckCircle2} tone="success" />
+        <StatCard label="All College Requests" value={allRequests.length} hint="Across your 5 portals" icon={ArrowUpRight} />
       </div>
 
-      <div className="card stack">
-        <div className="card-header" style={{ marginBottom: 0 }}>
-          <span className="card-title">Master Approval Queue ({filteredMaster.length})</span>
-          <div className="row">
-            {['all', 'pending', 'completed', 'rejected'].map((f) => (
-              <button key={f} type="button" className={`btn btn-sm ${statusFilter === f ? 'btn-primary' : ''}`} onClick={() => setStatusFilter(f)}>
-                {f === 'all' ? 'All' : f === 'pending' ? 'Pending / Escalated' : f === 'completed' ? 'Implemented' : 'Rejected'}
-              </button>
-            ))}
+      <div className="report-tabs">
+        <button type="button" className={`tab-btn ${masterSubTab === 'collegeAdmin' ? 'active' : ''}`} onClick={() => setMasterSubTab('collegeAdmin')}>
+          1. Incoming from College Admin ({masterQueue.length})
+        </button>
+        <button type="button" className={`tab-btn ${masterSubTab === 'toFounder' ? 'active' : ''}`} onClick={() => setMasterSubTab('toFounder')}>
+          2. Request Portal Update to Founder ({myFounderReqs.length})
+        </button>
+      </div>
+
+      {masterSubTab === 'collegeAdmin' && (
+        <div className="card stack">
+          <div className="card-header" style={{ marginBottom: 0 }}>
+            <span className="card-title">Master Approval Queue ({filteredMaster.length})</span>
+            <div className="row">
+              {['all', 'pending', 'completed', 'rejected'].map((f) => (
+                <button key={f} type="button" className={`btn btn-sm ${statusFilter === f ? 'btn-primary' : ''}`} onClick={() => setStatusFilter(f)}>
+                  {f === 'all' ? 'All' : f === 'pending' ? 'Pending / Escalated' : f === 'completed' ? 'Implemented' : 'Rejected'}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {filteredMaster.length === 0 ? (
+            <EmptyState title="No Requests in Master Queue" message="Requests sent or escalated by College Admin will appear here for Master approval." />
+          ) : (
+            <div className="stack">
+              {filteredMaster.map((r) => (
+                <div key={r.id} className="ticket-row-card">
+                  <div className="row" style={{ justifyContent: 'space-between' }}>
+                    <div className="row">
+                      <code>{r.id}</code>
+                      <strong>{r.title}</strong>
+                      <span className="badge badge-info">{r.category}</span>
+                      <span className="badge">{r.escalatedBy ? `Escalated by ${r.escalatedBy} (Origin: ${r.sourcePortalLabel})` : 'Direct from College Admin'}</span>
+                      <span className={`badge ${r.priority === 'Urgent' ? 'badge-danger' : 'badge-warning'}`}>{r.priority}</span>
+                    </div>
+                    <span className={`badge ${statusBadgeClass(r.status)}`}>{r.status}</span>
+                  </div>
+                  <div className="card-sub">
+                    Requested by <strong>{r.requestedByName}</strong> ({r.requestedByRole}) &middot; {r.createdAt} {r.affectedArea ? `• Section: ${r.affectedArea}` : ''}
+                  </div>
+                  <div style={{ fontSize: 13 }}>{r.description}</div>
+                  {r.attachmentDataUrl && (
+                    <div><DownloadFileButton fileName={r.attachmentName} dataUrl={r.attachmentDataUrl} label={`Attachment: ${r.attachmentName}`} /></div>
+                  )}
+                  {r.collegeAdminNotes && (
+                    <div className="alert-panel alert-info" style={{ padding: '6px 10px', fontSize: 12.5 }}>
+                      <strong>College Admin Note:</strong> {r.collegeAdminNotes}
+                    </div>
+                  )}
+                  {r.masterNotes && (
+                    <div className="alert-panel alert-success" style={{ padding: '6px 10px', fontSize: 12.5 }}>
+                      <strong>Master Decision:</strong> {r.masterNotes}
+                    </div>
+                  )}
+                  <div className="custom-input-row">
+                    <input
+                      className="input"
+                      placeholder="Write Master decision or escalation note for Founder..."
+                      value={noteDrafts[r.id] ?? ''}
+                      onChange={(e) => setNoteDrafts((p) => ({ ...p, [r.id]: e.target.value }))}
+                    />
+                    <button type="button" className="btn btn-sm" onClick={() => handleMasterAction(r.id, 'In Progress (Master)')}>In Progress</button>
+                    <button type="button" className="btn btn-sm btn-primary" onClick={() => handleMasterAction(r.id, 'Implemented by Master')}>
+                      <CheckCircle2 size={13} /> Approve
+                    </button>
+                    <button type="button" className="btn btn-sm btn-warning" onClick={() => escalateCollegeReqToFounder(r)}>
+                      <ArrowUpRight size={13} /> Escalate to Founder
+                    </button>
+                    <button type="button" className="btn btn-sm btn-danger" onClick={() => handleMasterAction(r.id, 'Rejected by Master')}>
+                      <XCircle size={13} /> Reject
+                    </button>
+                    <button type="button" className="btn btn-sm btn-danger" onClick={() => deleteRequest(r.id)} title="Delete"><Trash2 size={13} /></button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {masterSubTab === 'toFounder' && (
+        <div className="stack">
+          <div className="alert-panel alert-info">
+            <strong>Direct Line to Platform Founder:</strong> Need a new feature, custom portal update, license/plan upgrade, capacity increase, or technical fix? Submit a request below and track live Founder updates &amp; replies.
+          </div>
+
+          <form className="card stack" onSubmit={handleSubmitToFounder}>
+            <div className="card-title">Submit Portal Update Request to Founder Portal</div>
+            <div className="grid-4">
+              <div className="field">
+                <label>Update Category (Founder Customizable)</label>
+                <select className="select" value={fForm.category} onChange={(e) => setFForm({ ...fForm, category: e.target.value })}>
+                  {founderOpts.founderRequestCategories.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </div>
+              <div className="field">
+                <label>Affected Portal</label>
+                <select className="select" value={fForm.targetPortal} onChange={(e) => setFForm({ ...fForm, targetPortal: e.target.value })}>
+                  <option>All Portals</option>
+                  <option>Master Portal</option>
+                  <option>College Portal</option>
+                  <option>Teachers Portal</option>
+                  <option>Student Portal</option>
+                  <option>College Worker Portal</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>Priority</label>
+                <select className="select" value={fForm.priority} onChange={(e) => setFForm({ ...fForm, priority: e.target.value })}>
+                  <option>Normal</option><option>High</option><option>Urgent</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>Attachment (Optional PDF/Screenshot)</label>
+                <FileUploadButton
+                  label={fForm.attachmentName ? `Attached: ${fForm.attachmentName.slice(0, 18)}` : 'Attach File'}
+                  onUploaded={(f) => setFForm((p) => ({ ...p, attachmentName: f.name, attachmentDataUrl: f.dataUrl }))}
+                  onError={(m) => showToast(m, 'error')}
+                />
+              </div>
+              <div className="field" style={{ gridColumn: 'span 4' }}>
+                <label>Request Subject / Feature Title *</label>
+                <input className="input" placeholder="e.g. Add Biometric Sync / Upgrade Plan to Enterprise / Add Custom Report Format" value={fForm.title} onChange={(e) => setFForm({ ...fForm, title: e.target.value })} required />
+              </div>
+            </div>
+            <div className="field">
+              <label>Detailed Update Requirements *</label>
+              <textarea className="textarea" placeholder="Describe the portal update, customization, or license change you need from the Founder..." value={fForm.description} onChange={(e) => setFForm({ ...fForm, description: e.target.value })} required />
+            </div>
+            <div>
+              <button type="submit" className="btn btn-primary"><Send size={14} /> Send Request to Founder Portal</button>
+            </div>
+          </form>
+
+          <div className="card stack">
+            <div className="card-title">My Requests to Founder Portal ({myFounderReqs.length})</div>
+            {myFounderReqs.length === 0 ? (
+              <EmptyState title="No Requests Sent to Founder Yet" message="Use the form above to request any portal update, feature, or license change from the Founder." />
+            ) : (
+              <div className="stack">
+                {myFounderReqs.map((fr) => (
+                  <div key={fr.id} className="ticket-row-card">
+                    <div className="row" style={{ justifyContent: 'space-between' }}>
+                      <div className="row">
+                        <code>{fr.id}</code>
+                        <strong>{fr.title}</strong>
+                        <span className="badge badge-info">{fr.category}</span>
+                        <span className="badge">{fr.targetPortal}</span>
+                        <span className={`badge ${fr.priority === 'Urgent' ? 'badge-danger' : 'badge-warning'}`}>{fr.priority}</span>
+                        {fr.releaseVersion && <span className="badge badge-success">Release {fr.releaseVersion}</span>}
+                      </div>
+                      <span className={`badge ${statusBadgeClass(fr.status)}`}>{fr.status}</span>
+                    </div>
+                    <div className="card-sub">Submitted: {fr.createdAt} &middot; Updated: {fr.updatedAt}</div>
+                    <div style={{ fontSize: 13 }}>{fr.description}</div>
+                    {fr.attachmentDataUrl && (
+                      <div><DownloadFileButton fileName={fr.attachmentName} dataUrl={fr.attachmentDataUrl} label={`Attachment: ${fr.attachmentName}`} /></div>
+                    )}
+                    {fr.founderNotes && (
+                      <div className="alert-panel alert-success" style={{ padding: '7px 10px', fontSize: 12.5 }}>
+                        <strong>Founder Update ({fr.handledBy || 'Platform Founder'}):</strong> {fr.founderNotes}
+                      </div>
+                    )}
+                    {(fr.comments || []).length > 0 && (
+                      <div className="comment-thread">
+                        {fr.comments.map((c) => (
+                          <div key={c.id} className={`comment-bubble ${c.authorRole === 'Platform Founder' ? 'from-founder' : ''}`}>
+                            <strong>{c.authorName}</strong> <span className="card-sub">({c.authorRole} • {c.at})</span>
+                            <div>{c.text}</div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <div className="custom-input-row">
+                      <input
+                        className="input"
+                        placeholder="Add follow-up message to Founder..."
+                        value={commentDrafts[fr.id] || ''}
+                        onChange={(e) => setCommentDrafts((p) => ({ ...p, [fr.id]: e.target.value }))}
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-primary"
+                        onClick={() => {
+                          addFounderRequestComment(fr.id, commentDrafts[fr.id], 'master');
+                          setCommentDrafts((p) => ({ ...p, [fr.id]: '' }));
+                        }}
+                      >
+                        <Send size={12} /> Reply
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
-
-        {filteredMaster.length === 0 ? (
-          <EmptyState title="No Requests in Master Queue" message="Requests sent or escalated by College Admin will appear here for Master approval." />
-        ) : (
-          <div className="stack">
-            {filteredMaster.map((r) => (
-              <div key={r.id} className="ticket-row-card">
-                <div className="row" style={{ justifyContent: 'space-between' }}>
-                  <div className="row">
-                    <code>{r.id}</code>
-                    <strong>{r.title}</strong>
-                    <span className="badge badge-info">{r.category}</span>
-                    <span className="badge">{r.escalatedBy ? `Escalated by ${r.escalatedBy} (Origin: ${r.sourcePortalLabel})` : 'Direct from College Admin'}</span>
-                    <span className={`badge ${r.priority === 'Urgent' ? 'badge-danger' : 'badge-warning'}`}>{r.priority}</span>
-                  </div>
-                  <span className={`badge ${statusBadgeClass(r.status)}`}>{r.status}</span>
-                </div>
-                <div className="card-sub">
-                  Requested by <strong>{r.requestedByName}</strong> ({r.requestedByRole}) &middot; {r.createdAt} {r.affectedArea ? `• Section: ${r.affectedArea}` : ''}
-                </div>
-                <div style={{ fontSize: 13 }}>{r.description}</div>
-                {r.attachmentDataUrl && (
-                  <div><DownloadFileButton fileName={r.attachmentName} dataUrl={r.attachmentDataUrl} label={`Attachment: ${r.attachmentName}`} /></div>
-                )}
-                {r.collegeAdminNotes && (
-                  <div className="alert-panel alert-info" style={{ padding: '6px 10px', fontSize: 12.5 }}>
-                    <strong>College Admin Note:</strong> {r.collegeAdminNotes}
-                  </div>
-                )}
-                {r.masterNotes && (
-                  <div className="alert-panel alert-success" style={{ padding: '6px 10px', fontSize: 12.5 }}>
-                    <strong>Master Decision:</strong> {r.masterNotes}
-                  </div>
-                )}
-                <div className="custom-input-row">
-                  <input
-                    className="input"
-                    placeholder="Write Master Portal action / implementation notes..."
-                    value={noteDrafts[r.id] ?? ''}
-                    onChange={(e) => setNoteDrafts((p) => ({ ...p, [r.id]: e.target.value }))}
-                  />
-                  <button type="button" className="btn btn-sm" onClick={() => handleMasterAction(r.id, 'In Progress (Master)')}>In Progress</button>
-                  <button type="button" className="btn btn-sm btn-primary" onClick={() => handleMasterAction(r.id, 'Implemented by Master')}>
-                    <CheckCircle2 size={13} /> Approve &amp; Implement
-                  </button>
-                  <button type="button" className="btn btn-sm btn-danger" onClick={() => handleMasterAction(r.id, 'Rejected by Master')}>
-                    <XCircle size={13} /> Reject
-                  </button>
-                  <button type="button" className="btn btn-sm btn-danger" onClick={() => deleteRequest(r.id)} title="Delete"><Trash2 size={13} /></button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+      )}
     </div>
   );
 }

@@ -131,7 +131,8 @@ export function LoginScreen({ portalId, heading, tagline }) {
     setMode('login');
   };
 
-  const switchablePortals = portalId === 'founder' || portalId === 'master'
+  const showConnectedPortals = ['founder', 'master', 'college'].includes(portalId);
+  const switchablePortals = portalId === 'founder'
     ? Object.values(PORTAL_CONFIG)
     : Object.values(PORTAL_CONFIG).filter((p) => p.id !== 'founder');
 
@@ -366,15 +367,19 @@ export function LoginScreen({ portalId, heading, tagline }) {
           </>
         )}
 
-        <div className="divider" />
-        <div className="card-sub" style={{ marginBottom: 8, fontWeight: 600 }}>Switch Connected Portal</div>
-        <div className="portal-links">
-          {switchablePortals.map((p) => (
-            <a key={p.id} href={getPortalUrl(p.id, portalId, activeCollege?.code || '')} className={`portal-pill ${p.id === portalId ? 'current' : ''}`}>
-              {p.title.replace(' Portal', '')} <ExternalLink size={10} style={{ display: 'inline' }} />
-            </a>
-          ))}
-        </div>
+        {showConnectedPortals && (
+          <>
+            <div className="divider" />
+            <div className="card-sub" style={{ marginBottom: 8, fontWeight: 600 }}>Connected Apps</div>
+            <div className="portal-links">
+              {switchablePortals.map((p) => (
+                <a key={p.id} href={getPortalUrl(p.id, portalId, activeCollege?.code || '')} className={`portal-pill ${p.id === portalId ? 'current' : ''}`}>
+                  {p.title.replace(' Portal', '')} <ExternalLink size={10} style={{ display: 'inline' }} />
+                </a>
+              ))}
+            </div>
+          </>
+        )}
       </div>
 
       <GitHubSyncModal open={syncOpen} onClose={() => setSyncOpen(false)} />

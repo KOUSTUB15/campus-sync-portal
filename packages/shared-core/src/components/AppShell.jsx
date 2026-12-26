@@ -1,24 +1,42 @@
 import React, { useState } from 'react';
-import { Bell, Sun, Moon, LogOut, Menu, ExternalLink } from 'lucide-react';
+import { Bell, Sun, Moon, LogOut, Menu, ExternalLink, Search, SlidersHorizontal } from 'lucide-react';
 import { useCampusStore } from '../StoreContext.jsx';
 import { PORTAL_CONFIG, getPortalUrl } from '../portalUrls.js';
+import { getPlatformSettings } from '../initialData.js';
 import { Modal, EmptyState } from './UI.jsx';
 import { InstallAppButton } from './InstallAppModal.jsx';
 
 export function AppShell({ portalId, roleBadge, icon: BrandIcon, navGroups, activeTab, onTabChange, children }) {
-  const { db, platform, activeCollege, theme, toggleTheme, currentUser, logout } = useCampusStore();
+  const { db, platform, activeCollege, theme, toggleTheme, density, toggleDensity, currentUser, logout } = useCampusStore();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [navSearch, setNavSearch] = useState('');
 
   const cfg = PORTAL_CONFIG[portalId];
   const isFounder = portalId === 'founder';
+  const platSettings = getPlatformSettings(platform);
   const notices = isFounder ? (platform.platformNotices || []) : (db.globalNotices || []);
-  const logoUrl = !isFounder ? (db.masterSettings?.institutionLogoDataUrl || activeCollege?.logoDataUrl || '') : '';
+  const logoUrl = isFounder
+    ? (platSettings.platformLogoDataUrl || '')
+    : (db.masterSettings?.institutionLogoDataUrl || activeCollege?.logoDataUrl || '');
   const collegeCode = activeCollege?.code || db.masterSettings?.institutionCode || '';
 
+  // STRICT VISIBILITY RULE: Show Connected Portals ONLY in Founder, Master & College portals
+  const showConnectedPortals = ['founder', 'master', 'college'].includes(portalId);
   const connectedPortals = isFounder
     ? Object.values(PORTAL_CONFIG)
     : Object.values(PORTAL_CONFIG).filter((p) => p.id !== 'founder');
+
+  const totalNavItems = navGroups.reduce((acc, g) => acc + (g.items?.length || 0), 0);
+  const q = navSearch.trim().toLowerCase();
+  const filteredGroups = q
+    ? navGroups
+        .map((g) => ({
+          ...g,
+          items: (g.items || []).filter((item) => item.label.toLowerCase().includes(q)),
+        }))
+        .filter((g) => g.items.length > 0)
+    : navGroups;
 
   return (
     <div className="app-layout">
@@ -26,7 +44,7 @@ export function AppShell({ portalId, roleBadge, icon: BrandIcon, navGroups, acti
       <aside className={`sidebar ${mobileOpen ? 'open' : ''}`}>
         <div className="brand-box">
           {logoUrl ? (
-            <img src={logoUrl} alt="College Logo" className="brand-logo-img" />
+            <img src={logoUrl} alt="Logo" className="brand-logo-img" />
           ) : (
             <div className="brand-icon">{BrandIcon && <BrandIcon size={19} />}</div>
           )}
@@ -36,8 +54,20 @@ export function AppShell({ portalId, roleBadge, icon: BrandIcon, navGroups, acti
           </div>
         </div>
 
+        {totalNavItems >= 6 && (
+          <div className="sidebar-search-wrap">
+            <Search size={13} className="sidebar-search-icon" />
+            <input
+              className="input sidebar-search-input"
+              placeholder="Quick find menu..."
+              value={navSearch}
+              onChange={(e) => setNavSearch(e.target.value)}
+            />
+          </div>
+        )}
+
         <nav style={{ flex: 1 }}>
-          {navGroups.map((group) => (
+          {filteredGroups.map((group) => (
             <div key={group.label}>
               <div className="nav-group-label">{group.label}</div>
               {group.items.map((item) => {
@@ -56,26 +86,31 @@ export function AppShell({ portalId, roleBadge, icon: BrandIcon, navGroups, acti
               })}
             </div>
           ))}
+          {filteredGroups.length === 0 && (
+            <div className="card-sub" style={{ padding: '10px 8px' }}>No matching menu item.</div>
+          )}
         </nav>
 
-        <div className="sidebar-footer">
-          <div className="nav-group-label" style={{ padding: '2px 4px' }}>
-            {isFounder ? (collegeCode ? `Launch (${collegeCode})` : 'Connected Portals') : 'Connected Portals'}
+        {showConnectedPortals && (
+          <div className="sidebar-footer">
+            <div className="nav-group-label" style={{ padding: '2px 4px' }}>
+              {isFounder ? (collegeCode ? `Connected Apps (${collegeCode})` : 'Connected Apps') : 'Connected Apps'}
+            </div>
+            <div className="portal-links">
+              {connectedPortals.map((p) => (
+                <a
+                  key={p.id}
+                  href={getPortalUrl(p.id, portalId, collegeCode)}
+                  target={p.id === portalId ? '_self' : '_blank'}
+                  rel="noreferrer"
+                  className={`portal-pill ${p.id === portalId ? 'current' : ''}`}
+                >
+                  {p.title.replace(' Portal', '')} {p.id !== portalId && <ExternalLink size={10} style={{ display: 'inline' }} />}
+                </a>
+              ))}
+            </div>
           </div>
-          <div className="portal-links">
-            {connectedPortals.map((p) => (
-              <a
-                key={p.id}
-                href={getPortalUrl(p.id, portalId, collegeCode)}
-                target={p.id === portalId ? '_self' : '_blank'}
-                rel="noreferrer"
-                className={`portal-pill ${p.id === portalId ? 'current' : ''}`}
-              >
-                {p.title.replace(' Portal', '')} {p.id !== portalId && <ExternalLink size={10} style={{ display: 'inline' }} />}
-              </a>
-            ))}
-          </div>
-        </div>
+        )}
       </aside>
 
       <div className="main-area">
@@ -84,16 +119,16 @@ export function AppShell({ portalId, roleBadge, icon: BrandIcon, navGroups, acti
             <button className="btn btn-sm mobile-toggle" onClick={() => setMobileOpen((o) => !o)} aria-label="Menu">
               <Menu size={16} />
             </button>
-            {logoUrl && <img src={logoUrl} alt="Institution Logo" className="topbar-logo-img" />}
+            {logoUrl && <img src={logoUrl} alt="Logo" className="topbar-logo-img" />}
             <div>
               <div className="topbar-inst-name">
                 {isFounder
-                  ? `${platform.platformName || 'Campus Sync Platform'} — Founder Super-Admin`
+                  ? `${platSettings.platformName} — Founder Control`
                   : (db.masterSettings.institutionName || activeCollege?.name || 'Academic Management System')}
               </div>
               <div className="card-sub">
                 {isFounder
-                  ? `Managing ${(platform.colleges || []).length} College(s) • All 5 Portals Controlled Centrally`
+                  ? `Managing ${(platform.colleges || []).length} College(s) · ${platSettings.platformTagline}`
                   : `Code: ${collegeCode || '—'} · Session ${db.masterSettings.academicYear} · ${db.masterSettings.activeSemester}`}
               </div>
             </div>
@@ -101,6 +136,11 @@ export function AppShell({ portalId, roleBadge, icon: BrandIcon, navGroups, acti
 
           <div className="topbar-right">
             <InstallAppButton portalId={portalId} />
+
+            <button className="btn btn-sm" onClick={toggleDensity} title={`Switch View Spacing (Current: ${density})`}>
+              <SlidersHorizontal size={14} />
+              <span style={{ fontSize: 11.5 }}>{density === 'compact' ? 'Compact' : 'Comfort'}</span>
+            </button>
 
             <button className="btn btn-sm" onClick={() => setNotifOpen(true)} title={isFounder ? 'Platform Notices' : 'Global Notices'}>
               <Bell size={14} />
