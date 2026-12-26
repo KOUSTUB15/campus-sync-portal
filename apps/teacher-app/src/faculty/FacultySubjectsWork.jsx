@@ -289,7 +289,6 @@ export default function FacultySubjectsWork() {
               );
             })}
           </div>
-        </div>
 
           {/* SMART ATTENDANCE SHORTAGE ANALYTICS FOR ACTIVE SUBJECT */}
           {(() => {
@@ -339,7 +338,7 @@ export default function FacultySubjectsWork() {
               </div>
             );
           })()}
-
+        </div>
       )}
 
       {subTab === 'marks' && (
