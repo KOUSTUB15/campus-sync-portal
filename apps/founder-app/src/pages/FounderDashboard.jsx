@@ -8,6 +8,9 @@ import {
   ExternalLink,
   Layers,
   Send,
+  Wrench,
+  MessageSquare,
+  AlertTriangle,
 } from 'lucide-react';
 import {
   useCampusStore,
@@ -39,6 +42,13 @@ export default function FounderDashboard({ onNavigate }) {
   );
 
   const activeColleges = colleges.filter((c) => c.status !== 'Suspended').length;
+  const pendingFounderReqs = (platform.founderUpdateRequests || []).filter((r) => /pending|review|progress/i.test(r.status || '')).length;
+  const today = new Date().toISOString().slice(0, 10);
+  const expiringColleges = colleges.filter((c) => {
+    if (!c.validUpto) return false;
+    const diff = (new Date(c.validUpto) - new Date(today)) / (1000 * 60 * 60 * 24);
+    return diff <= 30;
+  });
 
   return (
     <div className="stack">
@@ -53,12 +63,33 @@ export default function FounderDashboard({ onNavigate }) {
             <button type="button" className="btn" onClick={() => onNavigate('explorer')}>
               <Layers size={15} /> Inspect College Data
             </button>
+            <button type="button" className="btn" onClick={() => onNavigate('requests')}>
+              <MessageSquare size={15} /> Master Requests {pendingFounderReqs > 0 ? `(${pendingFounderReqs})` : ''}
+            </button>
+            <button type="button" className="btn" onClick={() => onNavigate('customization')}>
+              <Wrench size={15} /> Customization
+            </button>
             <button type="button" className="btn" onClick={() => onNavigate('broadcast')}>
-              <Send size={15} /> Broadcast Notice
+              <Send size={15} /> Broadcast
             </button>
           </div>
         }
       />
+
+      {expiringColleges.length > 0 && (
+        <div className="alert-panel alert-warning">
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <div className="row">
+              <AlertTriangle size={17} />
+              <div>
+                <strong>License Renewal Alert ({expiringColleges.length} college(s) expiring within 30 days):</strong>{' '}
+                {expiringColleges.map((c) => `${c.name} (${c.code}: ${c.validUpto})`).join(', ')}
+              </div>
+            </div>
+            <button type="button" className="btn btn-sm" onClick={() => onNavigate('colleges')}>Manage Licenses</button>
+          </div>
+        </div>
+      )}
 
       <div className="grid-4">
         <StatCard label="Total Colleges" value={colleges.length} hint={`${activeColleges} active • ${colleges.length - activeColleges} suspended`} icon={Building2} />

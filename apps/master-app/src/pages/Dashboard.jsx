@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Users,
   GraduationCap,
@@ -12,11 +12,24 @@ import {
   Bus,
   Building2,
   Send,
+  Search,
 } from 'lucide-react';
 import { useCampusStore, PORTAL_CONFIG, getPortalUrl, getTerminology, StatCard, PageHeader, BarChart } from '@campus/shared-core';
 
 export default function Dashboard({ onNavigate }) {
   const { db, activeCollege } = useCampusStore();
+  const [quickQuery, setQuickQuery] = useState('');
+  const pendingCertReqs = (db.certificateRequests || []).filter((r) => r.status === 'Pending' || r.status === 'Processing').length;
+  const pendingHostelLeaves = (db.hostelHolidayLeaves || []).filter((l) => l.status === 'Pending Hostel').length;
+  const q = quickQuery.trim().toLowerCase();
+  const quickMatches = q.length >= 2
+    ? [
+        ...(db.students || []).map((s) => ({ kind: 'Student', id: s.idNumber || s.usn, name: s.name, meta: `${s.dept || '—'} • ${s.semester || ''}`, phone: s.phone || '—' })),
+        ...(db.teachers || []).map((t) => ({ kind: 'Teacher', id: t.idNumber || t.id, name: t.name, meta: `${t.designation || 'Faculty'} • ${t.dept || ''}`, phone: t.phone || '—' })),
+        ...(db.officeWorkers || []).map((w) => ({ kind: 'Office Staff', id: w.idNumber || w.id, name: w.name, meta: (w.roles || [w.role]).join(', '), phone: w.phone || '—' })),
+        ...(db.collegeWorkers || []).map((w) => ({ kind: 'College Worker', id: w.idNumber || w.id, name: w.name, meta: (w.roles || [w.role]).join(', '), phone: w.phone || '—' })),
+      ].filter((x) => `${x.id} ${x.name} ${x.meta} ${x.phone}`.toLowerCase().includes(q)).slice(0, 8)
+    : [];
   const terms = getTerminology(db);
   const hodCount = db.teachers.filter((t) => t.designation === 'HOD').length;
   const facCount = db.teachers.filter((t) => t.designation === 'Faculty').length;
@@ -36,7 +49,7 @@ export default function Dashboard({ onNavigate }) {
           <>
             <button className="btn" onClick={() => onNavigate('vehicles')}><Bus size={15} /> Vehicles &amp; Fleet</button>
             <button className="btn" onClick={() => onNavigate('buildings')}><Building2 size={15} /> Buildings &amp; Hostels</button>
-            <button className="btn" onClick={() => onNavigate('portal_requests')}><Send size={15} /> Admin Requests {pendingAdminReqs > 0 ? `(${pendingAdminReqs})` : ''}</button>
+            <button className="btn" onClick={() => onNavigate('portal_requests')}><Send size={15} /> Requests / Founder {pendingAdminReqs > 0 ? `(${pendingAdminReqs})` : ''}</button>
             <button className="btn" onClick={() => onNavigate('customization')}><Wrench size={15} /> Customization</button>
             <button className="btn btn-primary" onClick={() => onNavigate('reports')}><FileText size={15} /> Reports &amp; PDF</button>
           </>
@@ -55,6 +68,48 @@ export default function Dashboard({ onNavigate }) {
           </div>
         </div>
       )}
+
+      
+      {/* QUICK UNIVERSAL SEARCH ACROSS STUDENTS, TEACHERS, OFFICE & COLLEGE WORKERS */}
+      <div className="card stack" style={{ padding: '13px 16px' }}>
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <div className="report-search-wrap" style={{ flex: 1, maxWidth: 460 }}>
+            <Search size={14} className="report-search-icon" />
+            <input
+              className="input report-search-input"
+              placeholder="Quick find any Student, Teacher, Staff or College Worker by name, ID or phone..."
+              value={quickQuery}
+              onChange={(e) => setQuickQuery(e.target.value)}
+            />
+          </div>
+          <div className="row">
+            {pendingCertReqs > 0 && <span className="badge badge-warning">Pending Cert Requests: {pendingCertReqs}</span>}
+            {pendingHostelLeaves > 0 && (
+              <button type="button" className="btn btn-sm" onClick={() => onNavigate('worker_mgmt')}>
+                Pending Hostel Leaves: {pendingHostelLeaves}
+              </button>
+            )}
+          </div>
+        </div>
+        {quickMatches.length > 0 && (
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Type</th><th>ID</th><th>Name</th><th>Details</th><th>Phone</th></tr></thead>
+              <tbody>
+                {quickMatches.map((m, i) => (
+                  <tr key={`${m.kind}-${m.id}-${i}`}>
+                    <td><span className="badge badge-info">{m.kind}</span></td>
+                    <td><code>{m.id}</code></td>
+                    <td><strong>{m.name}</strong></td>
+                    <td>{m.meta}</td>
+                    <td>{m.phone}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
 
       <div className="grid-4">
         <StatCard label="Teachers (HOD + Faculty)" value={db.teachers.length} hint={`${hodCount} HOD • ${facCount} Faculty`} icon={Users} />

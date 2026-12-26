@@ -16,7 +16,8 @@ import {
 import {
   useCampusStore,
   EDUCATION_FIELDS,
-  COLLEGE_PLAN_TIERS,
+  getFounderOptions,
+  getPlatformSettings,
   PORTAL_CONFIG,
   getPortalUrl,
   PageHeader,
@@ -55,6 +56,7 @@ const emptyCollegeForm = {
 export default function CollegeOnboardingManager({ onNavigate }) {
   const {
     platform,
+    updatePlatform,
     onboardCollege,
     updateCollegeMeta,
     toggleCollegeStatus,
@@ -71,7 +73,26 @@ export default function CollegeOnboardingManager({ onNavigate }) {
   const [resetForm, setResetForm] = useState({ name: '', email: '', password: '' });
   const [search, setSearch] = useState('');
 
+  const founderOpts = getFounderOptions(platform);
+  const platSettings = getPlatformSettings(platform);
   const colleges = platform.colleges || [];
+  const [customDraft, setCustomDraft] = useState({});
+  const [showCustom, setShowCustom] = useState({});
+
+  const addCustomFounderOption = (listKey, formField) => {
+    const val = (customDraft[listKey] || '').trim();
+    if (!val) return;
+    const curr = founderOpts[listKey] || [];
+    if (!curr.some((x) => x.toLowerCase() === val.toLowerCase())) {
+      updatePlatform((prev) => ({
+        ...prev,
+        founderOptions: { ...getFounderOptions(prev), [listKey]: [...curr, val] },
+      }), `Added custom "${val}"!`);
+    }
+    setForm((p) => ({ ...p, [formField]: val }));
+    setCustomDraft((p) => ({ ...p, [listKey]: '' }));
+    setShowCustom((p) => ({ ...p, [listKey]: false }));
+  };
 
   const generateMasterCreds = () => {
     const cleanCode = (form.code || form.name || 'COL').replace(/[^a-zA-Z0-9]/g, '').toLowerCase().slice(0, 10) || 'college';
@@ -189,7 +210,8 @@ export default function CollegeOnboardingManager({ onNavigate }) {
         </table>
         <h3 style="margin-top:16px;font-size:14px;color:#0f4c81;">Dedicated 5-Portal Access URLs (${escapeHtml(col.code)})</h3>
         <table><tbody>${linkRows}</tbody></table>
-        <div style="margin-top:34px;display:flex;justify-content:space-between;font-size:12px;">
+        <p style="margin-top:14px;font-size:11.5px;color:#4c4c48;">${escapeHtml(platSettings.handoverFooterNote || '')}</p>
+        <div style="margin-top:26px;display:flex;justify-content:space-between;font-size:12px;">
           <span>Founder Signature (${escapeHtml(platform.founder?.name || 'Founder')})</span>
           <span>Institution Receiving Authority Signature &amp; Seal</span>
         </div>
@@ -293,16 +315,36 @@ export default function CollegeOnboardingManager({ onNavigate }) {
           <div className="field" style={{ gridColumn: 'span 2' }}><label>Full Campus Address</label><input className="input" placeholder="Street, Campus Area, Pincode" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></div>
 
           <div className="field">
-            <label>Plan Tier</label>
+            <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
+              <label>Plan Tier (Customizable)</label>
+              <button type="button" className="btn btn-sm btn-ghost" style={{ padding: '1px 6px', fontSize: 11 }} onClick={() => setShowCustom((p) => ({ ...p, planTiers: !p.planTiers }))}>+ Custom</button>
+            </div>
             <select className="select" value={form.plan} onChange={(e) => setForm({ ...form, plan: e.target.value })}>
-              {COLLEGE_PLAN_TIERS.map((p) => <option key={p} value={p}>{p}</option>)}
+              {founderOpts.planTiers.map((p) => <option key={p} value={p}>{p}</option>)}
+              {form.plan && !founderOpts.planTiers.includes(form.plan) && <option value={form.plan}>{form.plan}</option>}
             </select>
+            {showCustom.planTiers && (
+              <div className="row" style={{ flexWrap: 'nowrap', marginTop: 4 }}>
+                <input className="input" style={{ padding: '4px 7px', fontSize: 12 }} placeholder="New Plan Tier..." value={customDraft.planTiers || ''} onChange={(e) => setCustomDraft((p) => ({ ...p, planTiers: e.target.value }))} />
+                <button type="button" className="btn btn-sm btn-primary" onClick={() => addCustomFounderOption('planTiers', 'plan')}>Add</button>
+              </div>
+            )}
           </div>
           <div className="field">
-            <label>License Status</label>
+            <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
+              <label>License Status (Customizable)</label>
+              <button type="button" className="btn btn-sm btn-ghost" style={{ padding: '1px 6px', fontSize: 11 }} onClick={() => setShowCustom((p) => ({ ...p, licenseStatuses: !p.licenseStatuses }))}>+ Custom</button>
+            </div>
             <select className="select" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
-              <option value="Active">Active</option><option value="Trial">Trial</option><option value="Suspended">Suspended</option>
+              {founderOpts.licenseStatuses.map((st) => <option key={st} value={st}>{st}</option>)}
+              {form.status && !founderOpts.licenseStatuses.includes(form.status) && <option value={form.status}>{form.status}</option>}
             </select>
+            {showCustom.licenseStatuses && (
+              <div className="row" style={{ flexWrap: 'nowrap', marginTop: 4 }}>
+                <input className="input" style={{ padding: '4px 7px', fontSize: 12 }} placeholder="New Status..." value={customDraft.licenseStatuses || ''} onChange={(e) => setCustomDraft((p) => ({ ...p, licenseStatuses: e.target.value }))} />
+                <button type="button" className="btn btn-sm btn-primary" onClick={() => addCustomFounderOption('licenseStatuses', 'status')}>Add</button>
+              </div>
+            )}
           </div>
           <div className="field"><label>Valid Upto Date</label><input type="date" className="input" value={form.validUpto} onChange={(e) => setForm({ ...form, validUpto: e.target.value })} /></div>
           <div className="field"><label>Physical Agreement / Receipt Ref</label><input className="input" placeholder="e.g. MOU-2026-014" value={form.physicalAgreementRef} onChange={(e) => setForm({ ...form, physicalAgreementRef: e.target.value })} /></div>

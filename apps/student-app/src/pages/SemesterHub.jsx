@@ -11,7 +11,7 @@ import {
   DownloadFileButton,
 } from '@campus/shared-core';
 
-export default function SemesterHub() {
+export default function SemesterHub({ onNavigate }) {
   const { db, currentUser } = useCampusStore();
   const terms = getTerminology(db);
   const student = db.students.find((s) => s.usn === currentUser.refId);
@@ -48,6 +48,24 @@ export default function SemesterHub() {
       (!e.batchId || myBatchIds.has(e.batchId))
   );
 
+  const allMyAttLogs = db.attendanceLogs.filter((l) => l.records && l.records[student.usn]);
+  const totalClasses = allMyAttLogs.length;
+  const attendedClasses = allMyAttLogs.filter((l) => l.records[student.usn] === 'Present').length;
+  const overallAttPct = totalClasses ? Math.round((attendedClasses / totalClasses) * 100) : null;
+  const minReq = Number(db.masterSettings.minAttendancePercent) || 75;
+  let attGuidance = 'Attendance logs will appear once faculty records classes.';
+  if (totalClasses > 0) {
+    if (overallAttPct < minReq) {
+      const targetRatio = minReq / 100;
+      const needed = targetRatio < 1 ? Math.ceil((targetRatio * totalClasses - attendedClasses) / (1 - targetRatio)) : 0;
+      attGuidance = `Need ${Math.max(1, needed)} consecutive present class(es) to reach ${minReq}%.`;
+    } else {
+      const targetRatio = minReq / 100;
+      const canMiss = targetRatio > 0 ? Math.floor(attendedClasses / targetRatio - totalClasses) : 0;
+      attGuidance = `Above ${minReq}% target — you can safely miss up to ${Math.max(0, canMiss)} class(es).`;
+    }
+  }
+
   const getAttendancePct = (subId) => {
     const logs = db.attendanceLogs.filter((l) => l.subjectId === subId && l.records[student.usn]);
     if (!logs.length) return null;
@@ -60,7 +78,23 @@ export default function SemesterHub() {
       <PageHeader
         title={`${student.name} — ${student.semester} (Year ${student.academicYearLevel})`}
         subtitle={`${terms.idLabel}: ${student.usn} • ${terms.deptLabel}: ${student.dept} • Eligibility: ${student.eligibilityStatus}`}
+        actions={
+          onNavigate && (
+            <div className="row">
+              <button type="button" className="btn btn-sm" onClick={() => onNavigate('facilities')}>Hostel, Mess &amp; Bus</button>
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => onNavigate('certificates')}>
+                <FileCheck2 size={14} /> Request Certificate
+              </button>
+            </div>
+          )
+        }
       />
+
+      {totalClasses > 0 && (
+        <div className={`alert-panel ${overallAttPct < minReq ? 'alert-warning' : 'alert-success'}`}>
+          <strong>Smart Attendance Advisor:</strong> Overall Attendance is <strong>{overallAttPct}%</strong> ({attendedClasses}/{totalClasses} classes) &mdash; {attGuidance}
+        </div>
+      )}
 
       {isYearBack && (
         <div className="alert-panel alert-danger">

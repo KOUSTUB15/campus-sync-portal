@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { GraduationCap, BookOpen, ClipboardCheck, Award, Building2, MessageSquare, User } from 'lucide-react';
+import { GraduationCap, BookOpen, ClipboardCheck, Award, Building2, FileCheck2, MessageSquare, User } from 'lucide-react';
 import { StoreProvider, useCampusStore, isReplacementActive, AppShell, LoginScreen, ProfileSection } from '@campus/shared-core';
 import SemesterHub from './pages/SemesterHub.jsx';
 import QuizzesAssignments from './pages/QuizzesAssignments.jsx';
 import ResultsProjectsServices from './pages/ResultsProjectsServices.jsx';
 import CampusServices from './pages/CampusServices.jsx';
 import StudentExtras from './pages/StudentExtras.jsx';
+import CertificateRequests from './pages/CertificateRequests.jsx';
 
 function StudentWorkspace() {
   const { currentUser, db } = useCampusStore();
@@ -35,6 +36,7 @@ function StudentWorkspace() {
         { id: 'qa', label: 'Quizzes & Assignments', icon: ClipboardCheck, badge: activeQuizzes },
         { id: 'results', label: 'Results, Projects & Requests', icon: Award },
         { id: 'facilities', label: 'Hostel, Mess & Bus', icon: Building2 },
+        { id: 'certificates', label: 'Certificates & Requests', icon: FileCheck2, badge: student ? db.certificates.filter((c) => c.usn === student.usn).length : 0 },
         { id: 'extras', label: 'Events, Requests & Fees', icon: MessageSquare, badge: (db.campusEvents || []).length },
       ],
     },
@@ -53,10 +55,11 @@ function StudentWorkspace() {
       activeTab={tab}
       onTabChange={setTab}
     >
-      {tab === 'hub' && <SemesterHub />}
+      {tab === 'hub' && <SemesterHub onNavigate={setTab} />}
       {tab === 'qa' && <QuizzesAssignments />}
       {tab === 'results' && <ResultsProjectsServices />}
       {tab === 'facilities' && <CampusServices />}
+      {tab === 'certificates' && <CertificateRequests />}
       {tab === 'extras' && <StudentExtras />}
       {tab === 'profile' && <ProfileSection />}
     </AppShell>

@@ -69,7 +69,7 @@ function MasterWorkspace() {
         { id: 'worker_mgmt', label: 'College Workers & Rules', icon: HardHat, badge: (db.collegeWorkers || []).length },
         { id: 'vehicles', label: 'Vehicles & Maintenance', icon: Bus, badge: (db.vehicles || []).length },
         { id: 'buildings', label: 'Buildings, Hostels & Mess', icon: Building2, badge: (db.hostelBuildings || []).length + (db.collegeBuildings || []).length },
-        { id: 'portal_requests', label: 'College Admin Requests', icon: Send, badge: pendingMasterRequests },
+        { id: 'portal_requests', label: 'Requests (Admin ↔ Founder)', icon: Send, badge: pendingMasterRequests },
         { id: 'command', label: 'Helpdesk, Events & Gate', icon: MessageSquare, badge: (db.grievances || []).filter((g) => g.status !== 'Resolved').length },
         { id: 'allops', label: 'All-Portal Operations', icon: Layers },
         { id: 'reports', label: 'Reports & PDF View', icon: FileText },

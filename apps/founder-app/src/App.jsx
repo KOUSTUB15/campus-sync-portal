@@ -3,6 +3,8 @@ import {
   ShieldCheck,
   Compass,
   Building2,
+  MessageSquare,
+  Wrench,
   Layers,
   Send,
   User,
@@ -16,6 +18,8 @@ import {
 } from '@campus/shared-core';
 import FounderDashboard from './pages/FounderDashboard.jsx';
 import CollegeOnboardingManager from './pages/CollegeOnboardingManager.jsx';
+import FounderRequestsManager from './pages/FounderRequestsManager.jsx';
+import FounderCustomizationCenter from './pages/FounderCustomizationCenter.jsx';
 import CollegeDataExplorer from './pages/CollegeDataExplorer.jsx';
 import PlatformBroadcastAudit from './pages/PlatformBroadcastAudit.jsx';
 
@@ -28,10 +32,12 @@ function FounderWorkspace() {
       <LoginScreen
         portalId="founder"
         heading="Founder Super-Admin Login"
-        tagline="Central control over all onboarded colleges, licenses, Master Portal credentials & live cross-college data"
+        tagline="Central control over all onboarded colleges, licenses, Master Portal requests, customizations & live cross-college data"
       />
     );
   }
+
+  const pendingReqs = (platform.founderUpdateRequests || []).filter((r) => /pending|review|progress/i.test(r.status || '')).length;
 
   const navGroups = [
     {
@@ -39,6 +45,8 @@ function FounderWorkspace() {
       items: [
         { id: 'dashboard', label: 'Platform Overview', icon: Compass },
         { id: 'colleges', label: 'Onboard & Manage Colleges', icon: Building2, badge: (platform.colleges || []).length },
+        { id: 'requests', label: 'Master Portal Requests', icon: MessageSquare, badge: pendingReqs },
+        { id: 'customization', label: 'Founder Customization', icon: Wrench },
         { id: 'explorer', label: 'Inspect College Data', icon: Layers },
         { id: 'broadcast', label: 'Notices, Audit & Backups', icon: Send, badge: (platform.platformAuditLogs || []).length },
       ],
@@ -62,6 +70,8 @@ function FounderWorkspace() {
     >
       {tab === 'dashboard' && <FounderDashboard onNavigate={setTab} />}
       {tab === 'colleges' && <CollegeOnboardingManager onNavigate={setTab} />}
+      {tab === 'requests' && <FounderRequestsManager onNavigate={setTab} />}
+      {tab === 'customization' && <FounderCustomizationCenter />}
       {tab === 'explorer' && <CollegeDataExplorer />}
       {tab === 'broadcast' && <PlatformBroadcastAudit />}
       {tab === 'profile' && <ProfileSection />}

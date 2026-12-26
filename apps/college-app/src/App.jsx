@@ -50,7 +50,7 @@ function CollegeWorkspace() {
     { id: 'finance', label: 'Accountant — Fees & Ledger', icon: Wallet, badge: db.financeRecords.length },
     { id: 'duties', label: 'Campus Duties (Peon / Support)', icon: ClipboardCheck, badge: pendingDuties },
     { id: 'library', label: 'Library Books & Issues', icon: BookOpen },
-    { id: 'certificates', label: 'Certificates Upload', icon: FileCheck2 },
+    { id: 'certificates', label: 'Certificates & Requests', icon: FileCheck2, badge: (db.certificateRequests || []).filter((r) => r.status === 'Pending' || r.status === 'Processing').length },
     { id: 'academics', label: 'Subjects, Meetings & Calendar', icon: Calendar },
     { id: 'outcomes', label: 'Passed, Backlogs & Year Back', icon: Award },
     { id: 'research', label: 'Faculty Research', icon: Award },
