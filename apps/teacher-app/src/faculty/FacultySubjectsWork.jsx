@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Plus, Trash2, CheckCircle2, FileText, ExternalLink, AlertTriangle } from 'lucide-react';
-import { useCampusStore, getTerminology, isReplacementActive, PageHeader, EmptyState, FileUploadButton, DownloadFileButton } from '@campus/shared-core';
+import { Plus, Trash2, CheckCircle2, FileText, ExternalLink, AlertTriangle, Download } from 'lucide-react';
+import { useCampusStore, getTerminology, isReplacementActive, PageHeader, EmptyState, FileUploadButton, DownloadFileButton, exportToCSV } from '@campus/shared-core';
 
 export default function FacultySubjectsWork() {
   const { db, updateDb, currentUser, showToast } = useCampusStore();
@@ -290,6 +290,56 @@ export default function FacultySubjectsWork() {
             })}
           </div>
         </div>
+
+          {/* SMART ATTENDANCE SHORTAGE ANALYTICS FOR ACTIVE SUBJECT */}
+          {(() => {
+            const subAttLogs = db.attendanceLogs.filter((l) => l.subjectId === activeSub.id);
+            const minPct = Number(db.masterSettings.minAttendancePercent) || 75;
+            if (!subAttLogs.length || !subStudents.length) return null;
+            const summaryRows = subStudents.map((st) => {
+              const stLogs = subAttLogs.filter((l) => l.records && l.records[st.usn]);
+              const present = stLogs.filter((l) => l.records[st.usn] === 'Present').length;
+              const pct = stLogs.length ? Math.round((present / stLogs.length) * 100) : 100;
+              return { usn: st.usn, name: st.name, present, total: stLogs.length, pct, short: stLogs.length > 0 && pct < minPct };
+            });
+            const shortageList = summaryRows.filter((r) => r.short);
+            return (
+              <div className="card stack">
+                <div className="card-header" style={{ marginBottom: 0 }}>
+                  <div className="row">
+                    <AlertTriangle size={16} color={shortageList.length ? 'var(--danger)' : 'var(--success)'} />
+                    <div>
+                      <div className="card-title">Attendance Shortage Monitor ({activeSub.code} • Min {minPct}%)</div>
+                      <div className="card-sub">{shortageList.length} student(s) currently below {minPct}% across {subAttLogs.length} session(s).</div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => exportToCSV(`${activeSub.code}-attendance-summary.csv`, summaryRows.map((r) => ({ USN: r.usn, Name: r.name, Present: r.present, Total_Classes: r.total, Percentage: `${r.pct}%`, Status: r.short ? 'Shortage' : 'Safe' })))}
+                  >
+                    <Download size={13} /> Export Attendance CSV
+                  </button>
+                </div>
+                <div className="table-wrap">
+                  <table>
+                    <thead><tr><th>Student</th><th>Attended / Total</th><th>Attendance %</th><th>Status</th></tr></thead>
+                    <tbody>
+                      {summaryRows.map((r) => (
+                        <tr key={`sum-${r.usn}`}>
+                          <td><strong>{r.name}</strong> <code style={{ marginLeft: 4 }}>{r.usn}</code></td>
+                          <td>{r.present} / {r.total}</td>
+                          <td><strong>{r.pct}%</strong></td>
+                          <td><span className={`badge ${r.short ? 'badge-danger' : 'badge-success'}`}>{r.short ? 'Shortage' : 'Eligible'}</span></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })()}
+
       )}
 
       {subTab === 'marks' && (

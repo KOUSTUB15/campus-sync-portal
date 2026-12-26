@@ -27,6 +27,32 @@ export default function WorkerDutiesRules({ worker }) {
   const [shiftNote, setShiftNote] = useState('');
   const [visForm, setVisForm] = useState({ visitorName: '', phone: '', purpose: '', whomToMeet: '', vehicleNo: '', idProof: '' });
   const [replyDrafts, setReplyDrafts] = useState({});
+  const [sosForm, setSosForm] = useState({ category: 'Hostel Maintenance', location: '', description: '' });
+
+  const raiseUrgentIncident = (e) => {
+    e.preventDefault();
+    if (!sosForm.description.trim()) return;
+    const entry = {
+      id: `INC-${Date.now().toString().slice(-4)}`,
+      category: sosForm.category,
+      subject: `[Worker Urgent Alert] ${sosForm.category}`,
+      location: sosForm.location.trim() || worker?.assignedHostelBlock || worker?.assignedBusRoute || 'Campus',
+      priority: 'Urgent',
+      description: sosForm.description.trim(),
+      raisedById: currentUser.refId,
+      raisedByName: currentUser.name,
+      raisedByRole: workerRoles.join(' + '),
+      raisedByPortal: 'College Worker Portal',
+      status: 'Open',
+      resolutionNotes: '',
+      createdAt: new Date().toLocaleString(),
+    };
+    updateDb((prev) => ({
+      ...prev,
+      grievances: [entry, ...(prev.grievances || [])],
+    }), `Urgent incident alert ${entry.id} dispatched to Master & College Admin!`);
+    setSosForm((p) => ({ ...p, location: '', description: '' }));
+  };
 
   const myTasks = (db.workerTasks || []).filter(
     (t) => !t.assignedToId || t.assignedToId === currentUser.refId
@@ -190,6 +216,28 @@ export default function WorkerDutiesRules({ worker }) {
 
       {subTab === 'duties' && (
         <div className="stack">
+          
+          <form className="card stack" onSubmit={raiseUrgentIncident} style={{ borderLeft: '4px solid var(--danger)' }}>
+            <div className="row">
+              <ShieldAlert size={16} color="var(--danger)" />
+              <span className="card-title">Quick Urgent Incident / Emergency Alert (Direct to Master &amp; College Office)</span>
+            </div>
+            <div className="grid-3">
+              <select className="select" value={sosForm.category} onChange={(e) => setSosForm({ ...sosForm, category: e.target.value })}>
+                <option>Hostel Maintenance</option>
+                <option>Mess Food &amp; Hygiene</option>
+                <option>College Bus / Transport</option>
+                <option>Ambulance / Medical</option>
+                <option>Campus Security / General</option>
+              </select>
+              <input className="input" placeholder="Exact Location / Block / Bus Route" value={sosForm.location} onChange={(e) => setSosForm({ ...sosForm, location: e.target.value })} />
+              <div className="custom-input-row">
+                <input className="input" placeholder="Describe urgent issue..." value={sosForm.description} onChange={(e) => setSosForm({ ...sosForm, description: e.target.value })} required />
+                <button type="submit" className="btn btn-sm btn-danger-solid">Send Alert</button>
+              </div>
+            </div>
+          </form>
+
           <div className="card stack">
             <div className="card-title">Assigned Duties &amp; Tasks (From Master Portal)</div>
             {myTasks.length === 0 ? (
