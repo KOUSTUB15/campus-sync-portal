@@ -336,7 +336,7 @@ export const DEFAULT_ADMISSION_OPTIONS = {
 };
 
 export const EMPTY_DB = {
-  version: '16.0.0',
+  version: '18.0.0',
   initialized: false,
   masterSettings: {
     institutionName: '',
@@ -345,6 +345,18 @@ export const EMPTY_DB = {
     institutionLogoName: '',
     institutionTagline: '',
     institutionAddress: '',
+    city: '',
+    state: '',
+    streetAddress: '',
+    contactPerson: '',
+    contactPhone: '',
+    contactEmail: '',
+    plan: '',
+    licenseStatus: 'Active',
+    maxStudents: 3000,
+    validUpto: '',
+    physicalAgreementRef: '',
+    founderNotes: '',
     educationField: 'Engineering',
     terminology: {
       idLabel: 'USN',
@@ -733,7 +745,7 @@ export const DEFAULT_PLATFORM_SETTINGS = {
 };
 
 export const EMPTY_PLATFORM = {
-  version: '16.0.0',
+  version: '18.0.0',
   platformName: 'Campus Sync Platform',
   platformSettings: { ...DEFAULT_PLATFORM_SETTINGS },
   founderOptions: { ...DEFAULT_FOUNDER_OPTIONS },

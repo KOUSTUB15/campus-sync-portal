@@ -100,13 +100,41 @@ export function StoreProvider({ portalRole, children }) {
     [platform.colleges, activeCollegeId]
   );
 
-  // Active College DB (seamlessly powers all 5 existing college portals!)
+  // Active College DB (seamlessly powers all 5 existing college portals & reflects Founder-filled college info)
   const db = useMemo(() => {
     if (activeCollegeId && platform.collegeDbs?.[activeCollegeId]) {
-      return platform.collegeDbs[activeCollegeId];
+      const colDb = platform.collegeDbs[activeCollegeId];
+      const colMeta = (platform.colleges || []).find((c) => c.id === activeCollegeId);
+      if (!colMeta) return colDb;
+      const ms = colDb.masterSettings || {};
+      const founderAddr = [colMeta.address, colMeta.city, colMeta.state].filter(Boolean).join(', ');
+      return {
+        ...colDb,
+        masterSettings: {
+          ...ms,
+          institutionName: ms.institutionName || colMeta.name || '',
+          institutionCode: colMeta.code || ms.institutionCode || '',
+          institutionLogoDataUrl: ms.institutionLogoDataUrl || colMeta.logoDataUrl || '',
+          institutionTagline: ms.institutionTagline || colMeta.tagline || '',
+          institutionAddress: ms.institutionAddress || founderAddr || '',
+          streetAddress: ms.streetAddress || colMeta.address || '',
+          city: ms.city || colMeta.city || '',
+          state: ms.state || colMeta.state || '',
+          contactPerson: colMeta.contactPerson || ms.contactPerson || '',
+          contactPhone: colMeta.contactPhone || ms.contactPhone || '',
+          contactEmail: colMeta.contactEmail || ms.contactEmail || '',
+          educationField: ms.educationField || colMeta.educationField || 'Engineering',
+          plan: colMeta.plan || ms.plan || 'Pro',
+          licenseStatus: colMeta.status || ms.licenseStatus || 'Active',
+          maxStudents: colMeta.maxStudents || ms.maxStudents || 3000,
+          validUpto: colMeta.validUpto || ms.validUpto || '',
+          physicalAgreementRef: colMeta.physicalAgreementRef || ms.physicalAgreementRef || '',
+          founderNotes: colMeta.notes || ms.founderNotes || '',
+        },
+      };
     }
     return createEmptyCollegeDb();
-  }, [platform.collegeDbs, activeCollegeId]);
+  }, [platform.collegeDbs, platform.colleges, activeCollegeId]);
 
   const authStorageKey = `campus_v2_auth_${portalRole}`;
   const [currentUser, setCurrentUser] = useState(() => {
@@ -225,7 +253,10 @@ export function StoreProvider({ portalRole, children }) {
               name: nextCollegeDb.masterSettings?.institutionName || c.name,
               educationField: nextCollegeDb.masterSettings?.educationField || c.educationField,
               logoDataUrl: nextCollegeDb.masterSettings?.institutionLogoDataUrl ?? c.logoDataUrl,
-              address: nextCollegeDb.masterSettings?.institutionAddress ?? c.address,
+              tagline: nextCollegeDb.masterSettings?.institutionTagline ?? c.tagline,
+              address: nextCollegeDb.masterSettings?.streetAddress ?? c.address,
+              city: nextCollegeDb.masterSettings?.city ?? c.city,
+              state: nextCollegeDb.masterSettings?.state ?? c.state,
               masterEmail: masterUser?.email || c.masterEmail,
               masterPassword: masterUser?.password || c.masterPassword,
             }
@@ -428,8 +459,20 @@ export function StoreProvider({ portalRole, children }) {
         institutionCode: cleanCode,
         institutionLogoDataUrl: details.logoDataUrl || '',
         institutionLogoName: details.logoName || '',
-        institutionTagline: details.tagline || '',
+        institutionTagline: (details.tagline || '').trim(),
         institutionAddress: [details.address, details.city, details.state].filter(Boolean).join(', '),
+        streetAddress: (details.address || '').trim(),
+        city: (details.city || '').trim(),
+        state: (details.state || '').trim(),
+        contactPerson: (details.contactPerson || masterUser.name).trim(),
+        contactPhone: (details.contactPhone || '').trim(),
+        contactEmail: (details.contactEmail || masterEmail).trim().toLowerCase(),
+        plan: details.plan || 'Pro',
+        licenseStatus: details.status || 'Active',
+        maxStudents: Number(details.maxStudents) || 3000,
+        validUpto: details.validUpto || '',
+        physicalAgreementRef: (details.physicalAgreementRef || '').trim(),
+        founderNotes: (details.notes || '').trim(),
         educationField: details.educationField || 'Engineering',
         terminology: {
           idLabel: preset.idLabel,
@@ -499,15 +542,30 @@ export function StoreProvider({ portalRole, children }) {
     updatePlatform((prev) => {
       const existingDb = prev.collegeDbs?.[collegeId] || createEmptyCollegeDb();
       const updatedColleges = (prev.colleges || []).map((c) => (c.id === collegeId ? { ...c, ...patch } : c));
+      const targetCol = updatedColleges.find((c) => c.id === collegeId) || {};
       const nextDb = {
         ...existingDb,
         masterSettings: {
           ...existingDb.masterSettings,
           institutionName: patch.name ?? existingDb.masterSettings.institutionName,
           institutionLogoDataUrl: patch.logoDataUrl ?? existingDb.masterSettings.institutionLogoDataUrl,
-          institutionAddress: patch.address !== undefined
-            ? [patch.address, patch.city, patch.state].filter(Boolean).join(', ')
+          institutionTagline: patch.tagline ?? existingDb.masterSettings.institutionTagline,
+          educationField: patch.educationField ?? existingDb.masterSettings.educationField,
+          streetAddress: patch.address ?? existingDb.masterSettings.streetAddress,
+          city: patch.city ?? existingDb.masterSettings.city,
+          state: patch.state ?? existingDb.masterSettings.state,
+          institutionAddress: (patch.address !== undefined || patch.city !== undefined || patch.state !== undefined)
+            ? [targetCol.address, targetCol.city, targetCol.state].filter(Boolean).join(', ')
             : existingDb.masterSettings.institutionAddress,
+          contactPerson: patch.contactPerson ?? existingDb.masterSettings.contactPerson,
+          contactPhone: patch.contactPhone ?? existingDb.masterSettings.contactPhone,
+          contactEmail: patch.contactEmail ?? existingDb.masterSettings.contactEmail,
+          plan: patch.plan ?? existingDb.masterSettings.plan,
+          licenseStatus: patch.status ?? existingDb.masterSettings.licenseStatus,
+          maxStudents: patch.maxStudents ?? existingDb.masterSettings.maxStudents,
+          validUpto: patch.validUpto ?? existingDb.masterSettings.validUpto,
+          physicalAgreementRef: patch.physicalAgreementRef ?? existingDb.masterSettings.physicalAgreementRef,
+          founderNotes: patch.notes ?? existingDb.masterSettings.founderNotes,
         },
       };
       return {
@@ -876,32 +934,99 @@ export function StoreProvider({ portalRole, children }) {
       return { ok: true, user: userSession };
     }
 
-    const colId = targetCollegeId || activeCollegeId || platform.colleges?.[0]?.id;
-    const colMeta = (platform.colleges || []).find((c) => c.id === colId);
-    if (!colMeta) {
-      return { ok: false, error: 'No college selected or provisioned yet. Ask the Platform Founder to onboard your college.' };
-    }
-    if (colMeta.status === 'Suspended') {
-      return { ok: false, error: `Access for ${colMeta.name} (${colMeta.code}) is currently Suspended by the Platform Founder.` };
+    const allColleges = platform.colleges || [];
+    if (!allColleges.length) {
+      return {
+        ok: false,
+        error: 'No colleges found on this device yet. Ask your Platform Founder to onboard your college, or click Sync above to fetch from GitHub Cloud.',
+      };
     }
 
-    const colDb = platform.collegeDbs?.[colId] || createEmptyCollegeDb();
-    const match = (colDb.users || []).find((u) => u.email.toLowerCase() === cleanEmail && u.password === password);
-    if (!match) {
-      return { ok: false, error: `Invalid email or password for ${colMeta.name}. Verify you selected the right college.` };
+    // Build ordered search list:
+    // - Master Portal searches ALL Founder-provisioned colleges automatically by email & password
+    // - Other portals check selected college first, then fall back across all colleges
+    const preferredId = portalRole === 'master' ? '' : (targetCollegeId || activeCollegeId || '');
+    const orderedColleges = preferredId
+      ? [
+          ...allColleges.filter((c) => c.id === preferredId),
+          ...allColleges.filter((c) => c.id !== preferredId),
+        ]
+      : allColleges;
+
+    let matchedCol = null;
+    let matchedUser = null;
+    let wrongPortalMatch = null;
+
+    for (const col of orderedColleges) {
+      const cdb = platform.collegeDbs?.[col.id] || createEmptyCollegeDb();
+      const users = cdb.users || [];
+
+      // Exact portal + email + password match inside college DB
+      const exactUser = users.find(
+        (u) => u.portal === portalRole && (u.email || '').toLowerCase() === cleanEmail && u.password === password
+      );
+      if (exactUser) {
+        matchedCol = col;
+        matchedUser = exactUser;
+        break;
+      }
+
+      // For Master Portal, also match directly against Founder-issued collegeMeta masterEmail/masterPassword
+      if (
+        portalRole === 'master' &&
+        (col.masterEmail || '').toLowerCase() === cleanEmail &&
+        col.masterPassword === password
+      ) {
+        matchedCol = col;
+        matchedUser = users.find((u) => u.portal === 'master') || {
+          id: `USR-M-${col.code || '01'}`,
+          refId: 'MASTER-01',
+          portal: 'master',
+          subRole: 'Master Admin',
+          name: col.masterName || col.contactPerson || 'Master Admin',
+          email: cleanEmail,
+          password,
+          phone: col.contactPhone || '',
+          dept: 'Administration',
+          isActive: true,
+        };
+        break;
+      }
+
+      // Track wrong-portal match to give a helpful message if no exact match exists
+      if (!wrongPortalMatch) {
+        const other = users.find((u) => (u.email || '').toLowerCase() === cleanEmail && u.password === password);
+        if (other) wrongPortalMatch = other;
+      }
     }
-    if (match.isActive === false) {
+
+    if (!matchedCol || !matchedUser) {
+      if (wrongPortalMatch) {
+        return {
+          ok: false,
+          error: `This account belongs to the ${wrongPortalMatch.portal.toUpperCase()} portal (${wrongPortalMatch.subRole}), not this portal.`,
+        };
+      }
+      return {
+        ok: false,
+        error: portalRole === 'master'
+          ? 'Invalid Master Portal email or password. Use the credentials issued by your Platform Founder (or click Sync above if on a new device).'
+          : 'Invalid email or password. Make sure your account has been created in Master or College Portal.',
+      };
+    }
+
+    if (matchedCol.status === 'Suspended') {
+      return { ok: false, error: `Access for ${matchedCol.name} (${matchedCol.code}) is currently Suspended by the Platform Founder.` };
+    }
+    if (matchedUser.isActive === false) {
       return { ok: false, error: 'This account is currently Deactivated. Please contact Administration.' };
     }
-    if (match.portal !== portalRole) {
-      return { ok: false, error: `This account belongs to the ${match.portal.toUpperCase()} portal (${match.subRole}), not this portal.` };
-    }
 
-    selectCollege(colId);
-    const sessionUser = { ...match, collegeId: colId };
+    selectCollege(matchedCol.id);
+    const sessionUser = { ...matchedUser, collegeId: matchedCol.id };
     localStorage.setItem(authStorageKey, JSON.stringify(sessionUser));
     setCurrentUser(sessionUser);
-    showToast(`Signed in to ${colMeta.name} as ${match.name} (${match.subRole})`);
+    showToast(`Signed in to ${matchedCol.name} as ${matchedUser.name} (${matchedUser.subRole})`);
     return { ok: true, user: sessionUser };
   };
 

@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { Lock, Mail, KeyRound, ArrowRight, Sun, Moon, ExternalLink, Cloud, ShieldCheck, RotateCcw, Building2 } from 'lucide-react';
 import { useCampusStore } from '../StoreContext.jsx';
 import { PORTAL_CONFIG, getPortalUrl, getCollegeCodeFromUrl } from '../portalUrls.js';
-import { EDUCATION_FIELDS } from '../initialData.js';
 import { GitHubSyncModal } from './GitHubSyncModal.jsx';
 import { InstallAppButton, MobileInstallBanner } from './InstallAppModal.jsx';
 import { DoubleConfirmResetModal } from './UI.jsx';
@@ -16,7 +15,6 @@ export function LoginScreen({ portalId, heading, tagline }) {
     selectCollege,
     login,
     bootstrapFounder,
-    bootstrapMaster,
     wipeAllData,
     generateOtp,
     resetPasswordWithOtp,
@@ -34,9 +32,11 @@ export function LoginScreen({ portalId, heading, tagline }) {
 
   const colleges = platform.colleges || [];
   const urlCode = getCollegeCodeFromUrl();
+  const isFounder = portalId === 'founder';
+  const isMaster = portalId === 'master';
 
-  // First-time Founder setup
-  const needsFounderBootstrap = portalId === 'founder' && !platform.founder;
+  // First-time Founder setup (Founder Portal only)
+  const needsFounderBootstrap = isFounder && !platform.founder;
   const [founderSetup, setFounderSetup] = useState({
     companyName: 'Campus Sync Platform',
     name: '',
@@ -45,29 +45,13 @@ export function LoginScreen({ portalId, heading, tagline }) {
     password: '',
   });
 
-  // Standalone Master bootstrap (only when no Founder exists AND no colleges exist yet)
-  const needsMasterBootstrap = portalId === 'master' && !platform.founder && colleges.length === 0;
-  const waitingForFounderProvision = portalId === 'master' && Boolean(platform.founder) && colleges.length === 0;
-
-  const [setup, setSetup] = useState({
-    institutionName: '',
-    institutionCode: '',
-    educationField: 'Engineering',
-    academicYear: '2026-2027',
-    activeSemester: '1st Sem',
-    name: '',
-    email: '',
-    password: '',
-    phone: '',
-  });
-
   const [otpEmail, setOtpEmail] = useState('');
   const [sentOtp, setSentOtp] = useState('');
   const [enteredOtp, setEnteredOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [otpInfo, setOtpInfo] = useState('');
 
-  const portalUsersCount = portalId === 'founder'
+  const portalUsersCount = isFounder
     ? (platform.founder ? 1 : 0)
     : (db.users || []).filter((u) => u.portal === portalId).length;
 
@@ -81,20 +65,11 @@ export function LoginScreen({ portalId, heading, tagline }) {
     bootstrapFounder(founderSetup);
   };
 
-  const handleMasterBootstrap = (e) => {
-    e.preventDefault();
-    setError('');
-    if (setup.password.length < 6) {
-      setError('Password must be at least 6 characters.');
-      return;
-    }
-    bootstrapMaster(setup);
-  };
-
   const handleLogin = (e) => {
     e.preventDefault();
     setError('');
-    const res = login(email, password, activeCollegeId);
+    // Master Portal automatically resolves the matching Founder-provisioned college by email & password
+    const res = login(email, password, isMaster ? '' : activeCollegeId);
     if (!res.ok) setError(res.error);
   };
 
@@ -132,9 +107,12 @@ export function LoginScreen({ portalId, heading, tagline }) {
   };
 
   const showConnectedPortals = ['founder', 'master', 'college'].includes(portalId);
-  const switchablePortals = portalId === 'founder'
+  const switchablePortals = isFounder
     ? Object.values(PORTAL_CONFIG)
     : Object.values(PORTAL_CONFIG).filter((p) => p.id !== 'founder');
+
+  // Show college branding on login screen for College/Teacher/Student/Worker, OR on Master if direct ?college=CODE link is used
+  const showCollegeBanner = !isFounder && (!isMaster || Boolean(urlCode)) && Boolean(db.masterSettings?.institutionLogoDataUrl);
 
   return (
     <div className="login-shell">
@@ -190,63 +168,10 @@ export function LoginScreen({ portalId, heading, tagline }) {
               <ShieldCheck size={15} /> Initialize Founder Control Portal
             </button>
           </form>
-        ) : needsMasterBootstrap ? (
-          <form className="stack" style={{ gap: 12 }} onSubmit={handleMasterBootstrap}>
-            <div>
-              <h1 className="login-heading">Institution Setup</h1>
-              <p className="card-sub">
-                Enter Institution details below, click <strong>Sync</strong> to pull Founder-provisioned colleges from GitHub, or open <strong>Founder Portal</strong> to manage multiple colleges.
-              </p>
-            </div>
-            <div className="field">
-              <label>Institution Name</label>
-              <input className="input" placeholder="e.g. Apex Institute / Medical College / Law School" value={setup.institutionName} onChange={(e) => setSetup({ ...setup, institutionName: e.target.value })} required />
-            </div>
-            <div className="field">
-              <label>Education Field (Adapts All 5 Portals Automatically)</label>
-              <select className="select" value={setup.educationField} onChange={(e) => setSetup({ ...setup, educationField: e.target.value })}>
-                {Object.entries(EDUCATION_FIELDS).map(([key, cfg]) => (
-                  <option key={key} value={key}>{cfg.label}</option>
-                ))}
-              </select>
-            </div>
-            <div className="grid-2" style={{ gap: 10 }}>
-              <div className="field">
-                <label>Institution Code</label>
-                <input className="input" placeholder="e.g. 2MM" value={setup.institutionCode} onChange={(e) => setSetup({ ...setup, institutionCode: e.target.value })} required />
-              </div>
-              <div className="field">
-                <label>Academic Year</label>
-                <input className="input" value={setup.academicYear} onChange={(e) => setSetup({ ...setup, academicYear: e.target.value })} required />
-              </div>
-            </div>
-            <div className="field">
-              <label>Master Administrator Full Name</label>
-              <input className="input" placeholder="Full Name" value={setup.name} onChange={(e) => setSetup({ ...setup, name: e.target.value })} required />
-            </div>
-            <div className="grid-2" style={{ gap: 10 }}>
-              <div className="field">
-                <label>Administrator Email</label>
-                <input type="email" className="input" placeholder="master@college.edu" value={setup.email} onChange={(e) => setSetup({ ...setup, email: e.target.value })} required />
-              </div>
-              <div className="field">
-                <label>Phone</label>
-                <input className="input" placeholder="+91 ..." value={setup.phone} onChange={(e) => setSetup({ ...setup, phone: e.target.value })} />
-              </div>
-            </div>
-            <div className="field">
-              <label>Create Password (min 6 characters)</label>
-              <input type="password" className="input" value={setup.password} onChange={(e) => setSetup({ ...setup, password: e.target.value })} required />
-            </div>
-            {error && <div className="alert-panel alert-danger">{error}</div>}
-            <button className="btn btn-primary" type="submit" style={{ width: '100%', padding: 10 }}>
-              <ShieldCheck size={15} /> Initialize Institution &amp; Enter Master Portal
-            </button>
-          </form>
         ) : (
           <>
-            {/* COLLEGE SELECTOR FOR MULTI-COLLEGE PORTALS */}
-            {portalId !== 'founder' && colleges.length > 0 && (
+            {/* COLLEGE SELECTOR: shown for College / Teacher / Student / Worker (NOT Master — Master auto-detects college from Founder credentials!) */}
+            {!isFounder && !isMaster && colleges.length > 0 && (
               <div className="field" style={{ marginBottom: 14 }}>
                 <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
                   <Building2 size={13} /> Select Your College ({colleges.length} registered)
@@ -268,7 +193,7 @@ export function LoginScreen({ portalId, heading, tagline }) {
               </div>
             )}
 
-            {portalId !== 'founder' && db.masterSettings?.institutionLogoDataUrl && (
+            {showCollegeBanner && (
               <div className="row" style={{ marginBottom: 12, gap: 12 }}>
                 <img src={db.masterSettings.institutionLogoDataUrl} alt="College Logo" className="login-logo-img" />
                 <div>
@@ -280,24 +205,26 @@ export function LoginScreen({ portalId, heading, tagline }) {
 
             <h1 className="login-heading">{heading}</h1>
             <p className="card-sub" style={{ marginBottom: 16 }}>
-              {portalId === 'founder'
+              {isFounder
                 ? `${platform.platformName || 'Campus Sync Platform'} — ${tagline}`
-                : `${activeCollege?.name || db.masterSettings.institutionName || ''}${activeCollege?.name ? ' — ' : ''}${tagline}`}
+                : isMaster
+                  ? 'Sign in with the Master Portal email & password issued by your Platform Founder — your college information loads automatically.'
+                  : `${activeCollege?.name || db.masterSettings.institutionName || ''}${activeCollege?.name ? ' — ' : ''}${tagline}`}
             </p>
 
-            {waitingForFounderProvision && (
+            {isMaster && colleges.length === 0 && (
               <div className="alert-panel alert-info" style={{ marginBottom: 14 }}>
-                <strong>Managed by Platform Founder:</strong> No colleges have been provisioned yet. Open the <strong>Founder Portal</strong> to onboard a college and issue its Master Portal login credentials.
+                No colleges synced on this device yet. Onboard a college in <strong>Founder Portal</strong> or click <strong>Sync</strong> above to pull your Founder-issued Master credentials from GitHub Cloud.
               </div>
             )}
 
-            {portalId !== 'founder' && activeCollege?.status === 'Suspended' && (
+            {!isFounder && !isMaster && activeCollege?.status === 'Suspended' && (
               <div className="alert-panel alert-danger" style={{ marginBottom: 14 }}>
                 <strong>College License Suspended:</strong> Portal access for <strong>{activeCollege.name}</strong> is temporarily paused by the Platform Founder.
               </div>
             )}
 
-            {portalId !== 'founder' && !waitingForFounderProvision && portalUsersCount === 0 && (
+            {!isFounder && !isMaster && portalUsersCount === 0 && (
               <div className="alert-panel alert-warning" style={{ marginBottom: 14 }}>
                 No {portalId} accounts registered yet for this college. Create credentials in <strong>Master Portal</strong> or click <strong>Sync</strong> above to pull data from GitHub.
               </div>
@@ -306,35 +233,44 @@ export function LoginScreen({ portalId, heading, tagline }) {
             {mode === 'login' ? (
               <form className="stack" style={{ gap: 13 }} onSubmit={handleLogin}>
                 <div className="field">
-                  <label>Registered Email</label>
-                  <input className="input" type="email" placeholder="Enter your official email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+                  <label>{isMaster ? 'Master Portal Email' : 'Registered Email'}</label>
+                  <input
+                    className="input"
+                    type="email"
+                    placeholder={isMaster ? 'Enter Master email issued by Founder' : 'Enter your official email'}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                  />
                 </div>
                 <div className="field">
                   <label>Password</label>
-                  <input className="input" type="password" placeholder="Enter your password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+                  <input
+                    className="input"
+                    type="password"
+                    placeholder={isMaster ? 'Enter Master password issued by Founder' : 'Enter your password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                  />
                 </div>
                 {error && <div className="alert-panel alert-danger">{error}</div>}
                 <button className="btn btn-primary" type="submit" style={{ width: '100%', padding: 10 }}>
                   <Lock size={15} /> Sign In
                 </button>
 
-                {portalId === 'founder' ? (
+                {isFounder ? (
                   <div style={{ marginTop: 4, paddingTop: 12, borderTop: '1px solid var(--border)' }} className="row">
                     <span className="card-sub">Managing {colleges.length} college(s)</span>
                     <button type="button" className="btn btn-sm btn-danger" style={{ marginLeft: 'auto' }} onClick={() => setResetModalOpen(true)}>
                       <RotateCcw size={13} /> Factory Reset Platform
                     </button>
                   </div>
-                ) : portalId === 'master' ? (
-                  <div style={{ marginTop: 4, paddingTop: 12, borderTop: '1px solid var(--border)' }} className="stack">
-                    <div className="row" style={{ justifyContent: 'space-between' }}>
-                      <span className="card-sub">{platform.founder ? 'Forgot Master Password? Contact Platform Founder.' : 'Forgot Master Password?'}</span>
-                      {!platform.founder && (
-                        <button type="button" className="btn btn-sm btn-danger" onClick={() => setResetModalOpen(true)}>
-                          <RotateCcw size={13} /> Reset All Portals
-                        </button>
-                      )}
-                    </div>
+                ) : isMaster ? (
+                  <div style={{ marginTop: 4, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
+                    <span className="card-sub">
+                      Credentials &amp; college details are provisioned by Platform Founder. Need a password reset? Contact your Platform Founder.
+                    </span>
                   </div>
                 ) : (
                   <div className="row" style={{ justifyContent: 'space-between' }}>

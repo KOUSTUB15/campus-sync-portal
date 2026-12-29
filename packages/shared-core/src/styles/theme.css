@@ -1375,3 +1375,38 @@ tbody tr:hover td { background: var(--surface-elevated); }
   padding: 6.5px 9px;
   font-size: 13px;
 }
+
+
+/* === v18 Excel Import Dropzone & Template Action Strips === */
+.excel-strip {
+  padding: 12px 15px;
+  border-left: 4px solid var(--accent);
+  background: var(--surface-elevated);
+}
+
+.excel-strip-all {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  border-left: 4px solid var(--accent);
+}
+
+.excel-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px 18px;
+  border: 2px dashed var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface-elevated);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.excel-dropzone:hover,
+.excel-dropzone.drag-over {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}

@@ -61,3 +61,12 @@ export {
   escapeHtml,
   printDocumentHtml,
 } from './components/UI.jsx';
+export {
+  ENTITY_META,
+  CANONICAL_FIELDS,
+  parseExcelFile,
+  buildImportPreview,
+  downloadExcelTemplate,
+  exportCredentialsToExcel,
+} from './excelImportEngine.js';
+export { ExcelImportModal, ExcelActionStrip } from './components/ExcelImportModal.jsx';
