@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Save, Plus, Trash2, Edit3, Wrench, Image } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Save, Plus, Trash2, Edit3, Wrench, Image, ShieldCheck } from 'lucide-react';
 import {
   useCampusStore,
   EDUCATION_FIELDS,
@@ -10,21 +10,45 @@ import {
 } from '@campus/shared-core';
 
 export default function InstitutionSettings({ onNavigate }) {
-  const { db, updateDb, showToast } = useCampusStore();
+  const { db, activeCollege, updateDb, showToast } = useCampusStore();
   const terms = getTerminology(db);
 
-  const [form, setForm] = useState({
-    ...db.masterSettings,
-    educationField: db.masterSettings.educationField || 'Engineering',
-    terminology: { ...terms },
-    semestersText: (db.masterSettings.semesters || []).join(', '),
-    institutionLogoDataUrl: db.masterSettings.institutionLogoDataUrl || '',
-    institutionLogoName: db.masterSettings.institutionLogoName || '',
-    institutionTagline: db.masterSettings.institutionTagline || '',
-    institutionAddress: db.masterSettings.institutionAddress || '',
-  });
+  const buildFormFromDb = () => {
+    const t = getTerminology(db);
+    return {
+      ...db.masterSettings,
+      educationField: db.masterSettings.educationField || 'Engineering',
+      terminology: { ...t },
+      semestersText: (db.masterSettings.semesters || []).join(', '),
+      institutionLogoDataUrl: db.masterSettings.institutionLogoDataUrl || '',
+      institutionLogoName: db.masterSettings.institutionLogoName || '',
+      institutionTagline: db.masterSettings.institutionTagline || '',
+      institutionAddress: db.masterSettings.institutionAddress || '',
+      city: db.masterSettings.city || activeCollege?.city || '',
+      state: db.masterSettings.state || activeCollege?.state || '',
+      contactPerson: db.masterSettings.contactPerson || activeCollege?.contactPerson || '',
+      contactPhone: db.masterSettings.contactPhone || activeCollege?.contactPhone || '',
+      contactEmail: db.masterSettings.contactEmail || activeCollege?.contactEmail || '',
+    };
+  };
+
+  const [form, setForm] = useState(buildFormFromDb);
   const [deptForm, setDeptForm] = useState({ code: '', name: '' });
   const [editDeptId, setEditDeptId] = useState(null);
+
+  // Keep form automatically synced whenever Founder updates college details or another college logs in
+  useEffect(() => {
+    setForm(buildFormFromDb());
+  }, [
+    activeCollege?.id,
+    db.masterSettings.institutionName,
+    db.masterSettings.institutionCode,
+    db.masterSettings.institutionLogoDataUrl,
+    db.masterSettings.institutionTagline,
+    db.masterSettings.institutionAddress,
+    db.masterSettings.educationField,
+    db.masterSettings.academicYear,
+  ]);
 
   const applyFieldPreset = (fieldKey) => {
     const preset = EDUCATION_FIELDS[fieldKey] || EDUCATION_FIELDS.Engineering;
@@ -83,7 +107,7 @@ export default function InstitutionSettings({ onNavigate }) {
       masterSettings: {
         ...prev.masterSettings,
         institutionName: form.institutionName,
-        institutionCode: form.institutionCode,
+        institutionCode: activeCollege?.code || form.institutionCode,
         institutionLogoDataUrl: form.institutionLogoDataUrl,
         institutionLogoName: form.institutionLogoName,
         institutionTagline: form.institutionTagline,
@@ -122,8 +146,35 @@ export default function InstitutionSettings({ onNavigate }) {
     <div className="stack">
       <PageHeader
         title="Institution, College Logo &amp; Master Rules"
-        subtitle="Upload your College Logo and configure this platform for Engineering, Medical, Law, Arts/Science/Commerce, Management, Pharmacy/Nursing, or any Custom field."
+        subtitle="College details pre-filled automatically from Platform Founder — all institution settings, logo, departments & academic rules stay synced across all 5 portals."
       />
+
+      {/* FOUNDER-PROVISIONED COLLEGE RECORD (PRE-FILLED BY FOUNDER) */}
+      {activeCollege && (
+        <div className="card stack" style={{ borderLeft: '4px solid var(--accent)' }}>
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <div className="row">
+              <ShieldCheck size={17} color="var(--accent)" />
+              <div>
+                <div className="card-title">College Profile Provisioned by Platform Founder</div>
+                <div className="card-sub">Automatically fetched from Founder onboarding — kept synced with your Master Portal.</div>
+              </div>
+            </div>
+            <div className="row">
+              <span className="badge badge-info">{activeCollege.plan || 'Pro'} Plan</span>
+              <span className={`badge ${activeCollege.status === 'Suspended' ? 'badge-danger' : 'badge-success'}`}>
+                {activeCollege.status || 'Active'}
+              </span>
+            </div>
+          </div>
+          <div className="grid-4" style={{ fontSize: 13 }}>
+            <div><div className="card-sub">College Name &amp; Code</div><strong>{activeCollege.name}</strong> (<code>{activeCollege.code}</code>)</div>
+            <div><div className="card-sub">Principal / Contact Person</div><strong>{activeCollege.contactPerson || '—'}</strong><div className="card-sub">{activeCollege.contactPhone || '—'}</div></div>
+            <div><div className="card-sub">Official Contact Email</div><strong>{activeCollege.contactEmail || activeCollege.masterEmail || '—'}</strong><div className="card-sub">{[activeCollege.city, activeCollege.state].filter(Boolean).join(', ') || '—'}</div></div>
+            <div><div className="card-sub">License &amp; Agreement Ref</div><strong>Max {activeCollege.maxStudents || 3000} students</strong><div className="card-sub">{activeCollege.validUpto ? `Valid: ${activeCollege.validUpto}` : 'Ongoing'}{activeCollege.physicalAgreementRef ? ` • Ref: ${activeCollege.physicalAgreementRef}` : ''}</div></div>
+          </div>
+        </div>
+      )}
 
       {/* COLLEGE LOGO & BRANDING CARD */}
       <div className="card stack">
@@ -182,8 +233,8 @@ export default function InstitutionSettings({ onNavigate }) {
             <input className="input" value={form.institutionName} onChange={(e) => setForm({ ...form, institutionName: e.target.value })} required />
           </div>
           <div className="field">
-            <label>Institution Code</label>
-            <input className="input" value={form.institutionCode} onChange={(e) => setForm({ ...form, institutionCode: e.target.value })} />
+            <label>Institution Code {activeCollege ? '(Locked by Founder)' : ''}</label>
+            <input className="input" value={form.institutionCode} onChange={(e) => setForm({ ...form, institutionCode: e.target.value })} disabled={Boolean(activeCollege)} />
           </div>
           <div className="field">
             <label>Education Field Preset</label>

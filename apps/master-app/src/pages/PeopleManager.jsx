@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Edit3, Trash2, Search, Download, CheckCircle2, XCircle } from 'lucide-react';
+import { Edit3, Trash2, Search, Download, CheckCircle2, XCircle, FileSpreadsheet } from 'lucide-react';
 import {
   useCampusStore,
   getTerminology,
@@ -10,6 +10,8 @@ import {
   StudentAdmissionForm,
   DownloadFileButton,
   exportToCSV,
+  ExcelImportModal,
+  ExcelActionStrip,
 } from '@campus/shared-core';
 
 export default function PeopleManager() {
@@ -21,6 +23,7 @@ export default function PeopleManager() {
   const [editingStudent, setEditingStudent] = useState(null);
   const [editingWorker, setEditingWorker] = useState(null);
   const [editingCollegeWorker, setEditingCollegeWorker] = useState(null);
+  const [excelModal, setExcelModal] = useState({ open: false, mode: 'all' });
 
   const handleSaveTeacher = (payload) => {
     const id = editingTeacher ? editingTeacher.id : payload.idNumber;
@@ -416,10 +419,13 @@ export default function PeopleManager() {
           <div className="row">
             <Search size={15} color="var(--text-muted)" />
             <input className="input" style={{ width: 220 }} placeholder={`Search name, ${terms.idLabel}, route, block...`} value={search} onChange={(e) => setSearch(e.target.value)} />
+            <button type="button" className="btn btn-sm btn-primary" onClick={() => setExcelModal({ open: true, mode: 'all' })}><FileSpreadsheet size={14} /> All-in-One Excel Import</button>
             <button className="btn btn-sm" onClick={exportDirectory}><Download size={14} /> Export CSV</button>
           </div>
         }
       />
+
+      <ExcelActionStrip mode="all" onOpenImport={(m) => setExcelModal({ open: true, mode: m })} />
 
       <div className="report-tabs">
         <button type="button" className={`tab-btn ${subTab === 'students' ? 'active' : ''}`} onClick={() => setSubTab('students')}>
@@ -438,6 +444,7 @@ export default function PeopleManager() {
 
       {subTab === 'students' && (
         <div className="stack">
+          <ExcelActionStrip mode="student" onOpenImport={(m) => setExcelModal({ open: true, mode: m })} />
           <StudentAdmissionForm editingRecord={editingStudent} onSaved={handleSaveStudent} onCancelEdit={() => setEditingStudent(null)} />
           <div className="card">{renderStudentTable()}</div>
         </div>
@@ -445,6 +452,7 @@ export default function PeopleManager() {
 
       {subTab === 'teachers' && (
         <div className="stack">
+          <ExcelActionStrip mode="teacher" onOpenImport={(m) => setExcelModal({ open: true, mode: m })} />
           <EmployeeDetailsForm entityType="teacher" editingRecord={editingTeacher} onSaved={handleSaveTeacher} onCancelEdit={() => setEditingTeacher(null)} />
           <div className="card">{renderEmployeeTable('teacher', db.teachers, setEditingTeacher)}</div>
         </div>
@@ -452,6 +460,7 @@ export default function PeopleManager() {
 
       {subTab === 'workers' && (
         <div className="stack">
+          <ExcelActionStrip mode="office" onOpenImport={(m) => setExcelModal({ open: true, mode: m })} />
           <EmployeeDetailsForm entityType="office" editingRecord={editingWorker} onSaved={handleSaveWorker} onCancelEdit={() => setEditingWorker(null)} />
           <div className="card">{renderEmployeeTable('office', db.officeWorkers, setEditingWorker)}</div>
         </div>
@@ -459,10 +468,17 @@ export default function PeopleManager() {
 
       {subTab === 'collegeWorkers' && (
         <div className="stack">
+          <ExcelActionStrip mode="worker" onOpenImport={(m) => setExcelModal({ open: true, mode: m })} />
           <EmployeeDetailsForm entityType="worker" editingRecord={editingCollegeWorker} onSaved={handleSaveCollegeWorker} onCancelEdit={() => setEditingCollegeWorker(null)} />
           <div className="card">{renderEmployeeTable('worker', db.collegeWorkers || [], setEditingCollegeWorker)}</div>
         </div>
       )}
+
+      <ExcelImportModal
+        open={excelModal.open}
+        initialMode={excelModal.mode}
+        onClose={() => setExcelModal((p) => ({ ...p, open: false }))}
+      />
     </div>
   );
 }
