@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Edit3, Trash2, CheckCircle2, XCircle, Search } from 'lucide-react';
+import { Edit3, Trash2, CheckCircle2, XCircle, Search, FileSpreadsheet } from 'lucide-react';
 import {
   useCampusStore,
   getTerminology,
@@ -9,6 +9,8 @@ import {
   EmployeeDetailsForm,
   StudentAdmissionForm,
   DownloadFileButton,
+  ExcelImportModal,
+  ExcelActionStrip,
 } from '@campus/shared-core';
 
 export default function AdmissionsCredentials() {
@@ -20,6 +22,7 @@ export default function AdmissionsCredentials() {
   const [editingTeacher, setEditingTeacher] = useState(null);
   const [editingWorker, setEditingWorker] = useState(null);
   const [editingCollegeWorker, setEditingCollegeWorker] = useState(null);
+  const [excelModal, setExcelModal] = useState({ open: false, mode: 'all' });
 
   const handleSaveStudent = (payload) => {
     const usn = editingStudent ? editingStudent.usn : payload.idNumber;
@@ -274,9 +277,12 @@ export default function AdmissionsCredentials() {
           <div className="row">
             <Search size={15} color="var(--text-muted)" />
             <input className="input" style={{ width: 210 }} placeholder={`Search name, ${terms.idLabel}, PEN, code...`} value={search} onChange={(e) => setSearch(e.target.value)} />
+            <button type="button" className="btn btn-sm btn-primary" onClick={() => setExcelModal({ open: true, mode: 'all' })}><FileSpreadsheet size={14} /> All-in-One Excel Import</button>
           </div>
         }
       />
+
+      <ExcelActionStrip mode="all" onOpenImport={(m) => setExcelModal({ open: true, mode: m })} />
 
       <div className="tabs">
         <button className={`tab-btn ${subTab === 'students' ? 'active' : ''}`} onClick={() => setSubTab('students')}>Students Admission ({db.students.length})</button>
@@ -287,28 +293,38 @@ export default function AdmissionsCredentials() {
 
       {subTab === 'students' && (
         <div className="stack">
+          <ExcelActionStrip mode="student" onOpenImport={(m) => setExcelModal({ open: true, mode: m })} />
           <StudentAdmissionForm editingRecord={editingStudent} onSaved={handleSaveStudent} onCancelEdit={() => setEditingStudent(null)} />
           <div className="card">{renderStudentTable()}</div>
         </div>
       )}
       {subTab === 'teachers' && (
         <div className="stack">
+          <ExcelActionStrip mode="teacher" onOpenImport={(m) => setExcelModal({ open: true, mode: m })} />
           <EmployeeDetailsForm entityType="teacher" editingRecord={editingTeacher} onSaved={handleSaveTeacher} onCancelEdit={() => setEditingTeacher(null)} />
           <div className="card">{renderEmployeeTable('teacher', db.teachers, setEditingTeacher)}</div>
         </div>
       )}
       {subTab === 'workers' && (
         <div className="stack">
+          <ExcelActionStrip mode="office" onOpenImport={(m) => setExcelModal({ open: true, mode: m })} />
           <EmployeeDetailsForm entityType="office" editingRecord={editingWorker} onSaved={handleSaveWorker} onCancelEdit={() => setEditingWorker(null)} />
           <div className="card">{renderEmployeeTable('office', db.officeWorkers, setEditingWorker)}</div>
         </div>
       )}
       {subTab === 'collegeWorkers' && (
         <div className="stack">
+          <ExcelActionStrip mode="worker" onOpenImport={(m) => setExcelModal({ open: true, mode: m })} />
           <EmployeeDetailsForm entityType="worker" editingRecord={editingCollegeWorker} onSaved={handleSaveCollegeWorker} onCancelEdit={() => setEditingCollegeWorker(null)} />
           <div className="card">{renderEmployeeTable('worker', db.collegeWorkers || [], setEditingCollegeWorker)}</div>
         </div>
       )}
+
+      <ExcelImportModal
+        open={excelModal.open}
+        initialMode={excelModal.mode}
+        onClose={() => setExcelModal((p) => ({ ...p, open: false }))}
+      />
     </div>
   );
 }
