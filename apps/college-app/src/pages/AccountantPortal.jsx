@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { Wallet, Plus, Trash2, Download, Printer } from 'lucide-react';
-import { useCampusStore, StatCard, PageHeader, EmptyState, exportToCSV, escapeHtml, printDocumentHtml } from '@campus/shared-core';
+import { useCampusStore, getFacilityOptions, StatCard, PageHeader, EmptyState, UniversalExcelBar, exportToCSV, escapeHtml, printDocumentHtml } from '@campus/shared-core';
 
 export default function AccountantPortal() {
   const { db, updateDb, currentUser } = useCampusStore();
+  const facOpts = getFacilityOptions(db);
   const [form, setForm] = useState({ type: 'Fee Receipt', refName: '', usnOrId: '', amount: '', date: new Date().toISOString().slice(0, 10), mode: 'UPI', receiptNo: '', notes: '' });
   const [onlyPending, setOnlyPending] = useState(false);
 
@@ -82,18 +83,72 @@ export default function AccountantPortal() {
         <StatCard label="Students with Pending Fees" value={pendingFeeStudents.length} icon={Wallet} tone={pendingFeeStudents.length ? 'danger' : 'success'} />
       </div>
 
+            <UniversalExcelBar
+        title="Finance Ledger — Bulk Excel Import & Export"
+        fileBaseName="Finance-Ledger"
+        sheetName="Finance_Ledger"
+        columns={[
+          { key: 'type', label: 'Transaction Type', required: true, sample: 'Fee Receipt' },
+          { key: 'refName', label: 'Student / Staff / Vendor Name', required: true, sample: 'Aarav Patil', aliases: ['name'] },
+          { key: 'usnOrId', label: 'USN / Staff ID', sample: 'USN001', aliases: ['usn', 'id'] },
+          { key: 'amount', label: 'Amount', required: true, sample: '25000' },
+          { key: 'date', label: 'Date', sample: new Date().toISOString().slice(0, 10) },
+          { key: 'mode', label: 'Payment Mode', sample: 'UPI' },
+          { key: 'receiptNo', label: 'Receipt / Voucher No', sample: 'RCPT-1001', aliases: ['receipt'] },
+          { key: 'notes', label: 'Notes / Remarks', sample: 'Tuition fee installment' },
+        ]}
+        exportRows={db.financeRecords.map((f) => ({
+          'Receipt / Voucher No': f.receiptNo,
+          'Date': f.date,
+          'Transaction Type': f.type,
+          'Name': f.refName,
+          'USN / Staff ID': f.usnOrId || '',
+          'Amount': f.amount,
+          'Payment Mode': f.mode,
+          'Notes': f.notes || '',
+          'Recorded By': f.createdBy || '',
+        }))}
+        onImportRows={(rows) => {
+          updateDb((prev) => {
+            const nextFin = [...(prev.financeRecords || [])];
+            let nextStu = [...(prev.students || [])];
+            rows.forEach((r, idx) => {
+              const amt = Number(r.amount) || 0;
+              const type = String(r.type || 'Fee Receipt').trim();
+              const usnOrId = String(r.usnOrId || '').trim();
+              nextFin.unshift({
+                id: `FIN-${Date.now().toString().slice(-4)}-${idx}`,
+                type,
+                refName: String(r.refName || '').trim(),
+                usnOrId,
+                amount: amt,
+                date: String(r.date || new Date().toISOString().slice(0, 10)).trim(),
+                mode: String(r.mode || 'UPI').trim(),
+                receiptNo: String(r.receiptNo || `RCPT-${Date.now().toString().slice(-5)}-${idx}`).trim(),
+                notes: String(r.notes || '').trim(),
+                createdBy: currentUser?.name || 'Accountant',
+              });
+              if (type === 'Fee Receipt' && usnOrId) {
+                nextStu = nextStu.map((s) => (s.usn.toUpperCase() === usnOrId.toUpperCase() ? { ...s, feePaid: (Number(s.feePaid) || 0) + amt } : s));
+              }
+            });
+            return { ...prev, financeRecords: nextFin, students: nextStu };
+          }, `Imported ${rows.length} finance ledger entry(s)!`);
+        }}
+      />
+
       <form className="card stack" onSubmit={addRecord}>
         <div className="card-title">Record Fee Receipt / Salary / Scholarship / Expense</div>
         <div className="grid-3">
           <select className="select" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
-            <option>Fee Receipt</option><option>Salary</option><option>Scholarship</option><option>Expense</option>
+            {facOpts.financeTypes.map((ft) => <option key={ft} value={ft}>{ft}</option>)}
           </select>
           <input className="input" placeholder="Student / Staff / Vendor Name" value={form.refName} onChange={(e) => setForm({ ...form, refName: e.target.value })} required />
           <input className="input" placeholder="Student USN or Staff ID (auto-updates fee paid)" value={form.usnOrId} onChange={(e) => setForm({ ...form, usnOrId: e.target.value })} />
           <input type="number" className="input" placeholder="Amount (₹)" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required />
           <input type="date" className="input" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} required />
           <select className="select" value={form.mode} onChange={(e) => setForm({ ...form, mode: e.target.value })}>
-            <option>UPI</option><option>Bank Transfer / NEFT</option><option>Cash</option><option>Cheque / DD</option>
+            {facOpts.paymentModes.map((pm) => <option key={pm} value={pm}>{pm}</option>)}
           </select>
           <input className="input" placeholder="Receipt / Voucher No (auto if blank)" value={form.receiptNo} onChange={(e) => setForm({ ...form, receiptNo: e.target.value })} />
           <input className="input" style={{ gridColumn: 'span 2' }} placeholder="Remarks / Notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />

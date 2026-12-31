@@ -14,7 +14,8 @@ import {
 } from '@campus/shared-core';
 
 export default function CertificatesManager() {
-  const { db, updateDb, currentUser, showToast } = useCampusStore();
+  const { db, updateDb, currentUser, portalRole, showToast } = useCampusStore();
+  const canCustomize = portalRole === 'master';
   const facOpts = getFacilityOptions(db);
   const terms = getTerminology(db);
 
@@ -336,13 +337,13 @@ export default function CertificatesManager() {
               <div className="field">
                 <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
                   <label>Certificate Type *</label>
-                  <button type="button" className="btn btn-sm btn-ghost" style={{ padding: '1px 6px', fontSize: 11 }} onClick={() => setShowCustomCert((p) => !p)}>+ Custom</button>
+                  {canCustomize && <button type="button" className="btn btn-sm btn-ghost" style={{ padding: '1px 6px', fontSize: 11 }} onClick={() => setShowCustomCert((p) => !p)}>+ Custom</button>}
                 </div>
                 <select className="select" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
                   {certTypes.map((ct) => <option key={ct} value={ct}>{ct}</option>)}
                   {form.type && !certTypes.includes(form.type) && <option value={form.type}>{form.type}</option>}
                 </select>
-                {showCustomCert && (
+                {canCustomize && showCustomCert && (
                   <div className="row" style={{ flexWrap: 'nowrap', marginTop: 4 }}>
                     <input className="input" style={{ padding: '4px 7px', fontSize: 12 }} placeholder="New Certificate Type..." value={customCertDraft} onChange={(e) => setCustomCertDraft(e.target.value)} />
                     <button type="button" className="btn btn-sm btn-primary" onClick={addCustomCertType}><Plus size={12} /> Add</button>
