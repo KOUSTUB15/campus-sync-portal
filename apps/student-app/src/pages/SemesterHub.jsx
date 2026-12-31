@@ -308,7 +308,7 @@ export default function SemesterHub({ onNavigate }) {
                     <strong>{n.title}</strong>
                     <span className="card-sub">{n.date}</span>
                   </div>
-                  <div className="card-sub" style={{ marginTop: 3 }}>{n.body}</div>
+                  <div className="card-sub" style={{ marginTop: 3 }}>{n.body || n.message}</div>
                   <div className="card-sub" style={{ fontSize: 11, marginTop: 3 }}>— {n.postedBy}</div>
                 </div>
               ))}

@@ -315,81 +315,7 @@ export default function VehicleFleetManager() {
       {/* TAB 1: FLEET REGISTER */}
       {subTab === 'fleet' && (
         <div className="stack">
-          <UniversalExcelBar
-            title="Campus Vehicles — Bulk Excel Import & Export"
-            fileBaseName="Campus-Vehicles"
-            sheetName="Vehicles"
-            columns={[
-              { key: 'vehicleCode', label: 'Vehicle Code', required: true, sample: 'BUS-05', aliases: ['code'] },
-              { key: 'regNo', label: 'Registration No', required: true, sample: 'KA-22-F-4012', aliases: ['plate', 'regno', 'number'] },
-              { key: 'vehicleType', label: 'Vehicle Type', sample: 'College Bus', aliases: ['type'] },
-              { key: 'makeModel', label: 'Make / Model', sample: 'Tata Starbus 2024', aliases: ['model'] },
-              { key: 'capacity', label: 'Capacity', sample: '40', aliases: ['seats'] },
-              { key: 'fuelType', label: 'Fuel Type', sample: 'Diesel', aliases: ['fuel'] },
-              { key: 'assignedRoute', label: 'Assigned Route', sample: 'Route 1 — City Center', aliases: ['route'] },
-              { key: 'insuranceExpiry', label: 'Insurance Expiry', sample: '2027-06-30', aliases: ['insurance'] },
-              { key: 'fitnessExpiry', label: 'Fitness Expiry', sample: '2027-06-30', aliases: ['fitness'] },
-              { key: 'status', label: 'Status', sample: 'Active' },
-            ]}
-            exportRows={vehicles.map((v) => ({
-              'Vehicle Code': v.vehicleCode,
-              'Registration No': v.regNo,
-              'Vehicle Type': v.vehicleType,
-              'Make / Model': v.makeModel || '',
-              'Capacity': v.capacity,
-              'Fuel Type': v.fuelType,
-              'Assigned Route': v.assignedRoute || '',
-              'Driver': v.assignedDriverName || '',
-              'Insurance Expiry': v.insuranceExpiry || '',
-              'Fitness Expiry': v.fitnessExpiry || '',
-              'Next Service': v.nextServiceDate || '',
-              'Status': v.status,
-            }))}
-            onImportRows={(rows) => {
-              updateDb((prev) => {
-                const nextVeh = [...(prev.vehicles || [])];
-                const prevFac = getFacilityOptions(prev);
-                const nextBus = [...prevFac.busVehicles];
-                const nextAmb = [...prevFac.ambulanceVehicles];
-                rows.forEach((r, idx) => {
-                  const code = String(r.vehicleCode || `VEH-${idx + 1}`).trim().toUpperCase();
-                  const regNo = String(r.regNo || '').trim().toUpperCase();
-                  if (!regNo) return;
-                  const vType = String(r.vehicleType || 'College Bus').trim();
-                  const label = `${code} (${regNo})`;
-                  if (/ambulance/i.test(vType) && !nextAmb.includes(label)) nextAmb.push(label);
-                  else if (!/ambulance/i.test(vType) && !nextBus.includes(label)) nextBus.push(label);
-                  nextVeh.unshift({
-                    id: `VEH-${Date.now().toString().slice(-4)}-${idx}`,
-                    vehicleCode: code,
-                    regNo,
-                    vehicleType: vType,
-                    makeModel: String(r.makeModel || '').trim(),
-                    capacity: Number(r.capacity) || 40,
-                    fuelType: String(r.fuelType || 'Diesel').trim(),
-                    assignedRoute: String(r.assignedRoute || '').trim(),
-                    assignedDriverId: '',
-                    assignedDriverName: '',
-                    assignedDriverPhone: '',
-                    odometerKm: '',
-                    insuranceExpiry: String(r.insuranceExpiry || '').trim(),
-                    fitnessExpiry: String(r.fitnessExpiry || '').trim(),
-                    pucExpiry: '',
-                    lastServiceDate: '',
-                    nextServiceDate: '',
-                    status: String(r.status || 'Active').trim(),
-                    notes: '',
-                    updatedAt: new Date().toISOString().slice(0, 10),
-                  });
-                });
-                return {
-                  ...prev,
-                  vehicles: nextVeh,
-                  masterSettings: { ...prev.masterSettings, facilityOptions: { ...prevFac, busVehicles: nextBus, ambulanceVehicles: nextAmb } },
-                };
-              }, `Imported ${rows.length} vehicle(s) & synced to portals!`);
-            }}
-          />
+          <UniversalExcelBar datasetKey="vehicles" label="Campus Vehicles & Fleet — Excel Import / Export" />
           <form className="card stack" onSubmit={saveVehicle}>
             <div className="card-header" style={{ marginBottom: 0 }}>
               <span className="card-title">{editVehId ? `Edit Vehicle (${vForm.vehicleCode})` : 'Add New Campus Vehicle'}</span>
@@ -495,6 +421,7 @@ export default function VehicleFleetManager() {
       {/* TAB 2: VEHICLE MAINTENANCE & SERVICE LOGS */}
       {subTab === 'maintenance' && (
         <div className="stack">
+          <UniversalExcelBar datasetKey="vehicleMaintenance" label="Vehicle Maintenance Logs — Excel Import / Export" />
           <form className="card stack" onSubmit={saveMaintenance}>
             <div className="card-header" style={{ marginBottom: 0 }}>
               <span className="card-title">{editMaintId ? 'Edit Maintenance Record' : 'Schedule or Log Vehicle Maintenance'}</span>

@@ -18,6 +18,8 @@ import {
   StatCard,
   EmptyState,
   exportToCSV,
+  MasterCustomSelect,
+  UniversalExcelBar,
 } from '@campus/shared-core';
 
 export default function CampusCommandHub() {
@@ -198,6 +200,7 @@ export default function CampusCommandHub() {
       {/* TAB 2: CAMPUS EVENTS & PLACEMENTS */}
       {subTab === 'events' && (
         <div className="stack">
+          <UniversalExcelBar datasetKey="campusEvents" label="Campus Events & Placement Drives — Excel Import / Export" />
           <form className="card stack" onSubmit={addEvent}>
             <div className="card-title">Publish Campus Event, Workshop, Hackathon or Placement Drive</div>
             <div className="grid-4">
@@ -205,12 +208,14 @@ export default function CampusCommandHub() {
                 <label>Event / Drive Title *</label>
                 <input className="input" placeholder="e.g. Annual Tech Hackathon / Campus Placement Drive" value={evForm.title} onChange={(e) => setEvForm({ ...evForm, title: e.target.value })} required />
               </div>
-              <div className="field">
-                <label>Category (Customizable)</label>
-                <select className="select" value={evForm.category} onChange={(e) => setEvForm({ ...evForm, category: e.target.value })}>
-                  {facOpts.eventCategories.map((c) => <option key={c} value={c}>{c}</option>)}
-                </select>
-              </div>
+              <MasterCustomSelect
+                label="Event Category"
+                optionGroup="facility"
+                listKey="eventCategories"
+                value={evForm.category}
+                onChange={(val) => setEvForm((p) => ({ ...p, category: val }))}
+                options={facOpts.eventCategories}
+              />
               <div className="field">
                 <label>Target {terms.deptLabel}</label>
                 <select className="select" value={evForm.dept} onChange={(e) => setEvForm({ ...evForm, dept: e.target.value })}>

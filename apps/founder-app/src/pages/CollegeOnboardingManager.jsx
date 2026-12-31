@@ -26,7 +26,6 @@ import {
   FileUploadButton,
   escapeHtml,
   printDocumentHtml,
-  UniversalExcelBar,
 } from '@campus/shared-core';
 
 const emptyCollegeForm = {
@@ -279,51 +278,6 @@ export default function CollegeOnboardingManager({ onNavigate }) {
           </div>
         </div>
       )}
-
-            <UniversalExcelBar
-        title="Founder College Portfolio — Bulk Excel Import & Export"
-        fileBaseName="Founder-Colleges-Portfolio"
-        sheetName="Colleges"
-        columns={[
-          { key: 'name', label: 'College Name', required: true, sample: 'Apex Engineering College', aliases: ['institution'] },
-          { key: 'code', label: 'College Code', required: true, sample: 'APEX01' },
-          { key: 'educationField', label: 'Education Field', sample: 'Engineering', aliases: ['field'] },
-          { key: 'contactPerson', label: 'Principal / Contact Person', required: true, sample: 'Dr. S. Kulkarni', aliases: ['contact', 'principal'] },
-          { key: 'contactPhone', label: 'Phone', required: true, sample: '+91 9845000001', aliases: ['mobile'] },
-          { key: 'city', label: 'City', sample: 'Belagavi' },
-          { key: 'state', label: 'State', sample: 'Karnataka' },
-          { key: 'plan', label: 'Plan Tier', sample: 'Pro' },
-          { key: 'masterEmail', label: 'Master Login Email', required: true, sample: 'master@apex01.edu.in', aliases: ['email'] },
-          { key: 'masterPassword', label: 'Master Initial Password', required: true, sample: 'Mst@APEX2026', aliases: ['password'] },
-        ]}
-        exportRows={colleges.map((c) => ({
-          'College Code': c.code,
-          'College Name': c.name,
-          'Education Field': c.educationField,
-          'Principal / Contact': c.contactPerson,
-          'Phone': c.contactPhone,
-          'City': c.city || '',
-          'State': c.state || '',
-          'Plan Tier': c.plan,
-          'Status': c.status,
-          'Valid Upto': c.validUpto || '',
-          'Master Login Email': c.masterEmail,
-          'Master Password': c.masterPassword,
-        }))}
-        onImportRows={(rows) => {
-          let added = 0;
-          rows.forEach((r) => {
-            if (!r.name || !r.masterEmail || String(r.masterPassword || '').length < 6) return;
-            const res = onboardCollege({
-              ...emptyCollegeForm,
-              ...r,
-              masterName: r.contactPerson || 'Master Admin',
-            });
-            if (res.ok) added += 1;
-          });
-          showToast(`Provisioned ${added} college(s) from Excel!`);
-        }}
-      />
 
       {/* PHYSICAL ONBOARDING FORM */}
       <form className="card stack" onSubmit={handleSubmit}>

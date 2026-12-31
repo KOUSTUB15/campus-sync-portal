@@ -1,14 +1,14 @@
 import React, { useState } from 'react';
 import { Plus, Edit3, Trash2, Calendar, Users, BookOpen, ClipboardList, Award, Printer, CheckCircle2 } from 'lucide-react';
-import { useCampusStore, getFacilityOptions, getTerminology, PageHeader, EmptyState, CustomizableSelect, UniversalExcelBar, escapeHtml, printDocumentHtml } from '@campus/shared-core';
+import { useCampusStore, getTerminology, getFacilityOptions, PageHeader, EmptyState, escapeHtml, printDocumentHtml, UniversalExcelBar } from '@campus/shared-core';
 
 export default function AdminOperations() {
-  const { db, updateDb, currentUser, showToast } = useCampusStore();
-  const terms = getTerminology(db);
+  const { db, updateDb, currentUser } = useCampusStore();
   const [subTab, setSubTab] = useState('subjects');
 
   // Subject allotment
-  const emptySub = { catalogId: '', code: '', name: '', dept: db.departments[0]?.code || '', semester: db.masterSettings.activeSemester || db.masterSettings.semesters[0] || '1st Sem', type: getFacilityOptions(db).subjectTypes[0] || 'Theory', credits: '4', facultyId: '' };
+  const terms = getTerminology(db);
+  const emptySub = { catalogId: '', code: '', name: '', dept: db.departments[0]?.code || '', semester: db.masterSettings.activeSemester || '1st Sem', type: 'Theory', credits: 4, room: '', facultyId: '' };
   const [sForm, setSForm] = useState(emptySub);
   const [editSubId, setEditSubId] = useState(null);
 
@@ -102,6 +102,12 @@ export default function AdminOperations() {
   };
 
 
+  const handleSelectCatalogSub = (catId) => {
+    const found = (db.subjectCatalog || []).find((c) => c.id === catId);
+    if (!found) { setSForm((p) => ({ ...p, catalogId: '' })); return; }
+    setSForm((p) => ({ ...p, catalogId: found.id, code: found.code, name: found.name, dept: found.dept || p.dept, semester: found.semester || p.semester, type: found.type || p.type, credits: found.credits ?? p.credits }));
+  };
+
   const saveSubject = (e) => {
     e.preventDefault();
     const fac = db.teachers.find((t) => t.id === sForm.facultyId);
@@ -176,86 +182,45 @@ export default function AdminOperations() {
 
       {subTab === 'subjects' && (
         <div className="stack">
-          <UniversalExcelBar
-            title="Faculty Subject Allotments — Excel Import & Export"
-            fileBaseName="College-Subject-Allotments"
-            sheetName="Subject_Allotments"
-            columns={[
-              { key: 'code', label: 'Subject Code', required: true, sample: (db.subjectCatalog || [])[0]?.code || 'BCS601' },
-              { key: 'name', label: 'Subject Name', sample: (db.subjectCatalog || [])[0]?.name || 'Cloud Computing' },
-              { key: 'dept', label: terms.deptLabel, required: true, sample: db.departments[0]?.code || 'CSE' },
-              { key: 'semester', label: terms.termLabel, required: true, sample: db.masterSettings.activeSemester || '1st Sem' },
-              { key: 'type', label: 'Subject Type', sample: 'Theory' },
-              { key: 'facultyRef', label: 'Faculty Email / Name / ID', sample: db.teachers[0]?.email || 'faculty@college.edu.in' },
-            ]}
-            exportRows={db.subjects.map((s) => ({
-              'Subject Code': s.code,
-              'Subject Name': s.name,
-              [terms.deptLabel]: s.dept,
-              [terms.termLabel]: s.semester,
-              'Subject Type': s.type,
-              'Allotted Faculty': s.facultyName,
-            }))}
-            onImportRows={(rows) => {
-              updateDb((prev) => {
-                const nextSubs = [...(prev.subjects || [])];
-                const catList = prev.subjectCatalog || [];
-                rows.forEach((r, idx) => {
-                  const code = String(r.code || '').trim().toUpperCase();
-                  if (!code) return;
-                  const cat = catList.find((c) => c.code.toUpperCase() === code);
-                  const fRef = String(r.facultyRef || '').trim().toLowerCase();
-                  const fac = fRef ? (prev.teachers || []).find((t) => (t.email || '').toLowerCase() === fRef || (t.id || '').toLowerCase() === fRef || (t.name || '').toLowerCase().includes(fRef)) : null;
-                  nextSubs.unshift({
-                    id: `SUB-${Date.now().toString().slice(-4)}-${idx}`,
-                    catalogId: cat?.id || '',
-                    code,
-                    name: String(r.name || cat?.name || code).trim(),
-                    dept: String(r.dept || cat?.dept || '').trim().toUpperCase(),
-                    semester: String(r.semester || cat?.semester || prev.masterSettings.activeSemester || '1st Sem').trim(),
-                    type: String(r.type || cat?.type || 'Theory').trim(),
-                    credits: Number(cat?.credits) || 3,
-                    facultyId: fac ? fac.id : '',
-                    facultyName: fac ? fac.name : 'Unassigned',
-                  });
-                });
-                return { ...prev, subjects: nextSubs };
-              }, `Imported ${rows.length} subject allotment(s)!`);
-            }}
-          />
-
+          <UniversalExcelBar datasetKey="subjects" label={`Faculty ${terms.subjectLabel} Allotments — Excel Import / Export`} />
           <form className="card stack" onSubmit={saveSubject}>
-            <div className="row"><BookOpen size={18} color="var(--accent)" /><span className="card-title">{editSubId ? 'Edit Subject Allotment' : 'Allot Subject to Faculty (Select from Master Subject Catalog)'}</span></div>
-            <div className="grid-3">
-              <CustomizableSelect label={terms.deptLabel} group="departments" value={sForm.dept} onChange={(val) => setSForm((p) => ({ ...p, dept: val, catalogId: '', code: '', name: '' }))} required allowEmpty />
-              <CustomizableSelect label={terms.termLabel} group="semesters" value={sForm.semester} onChange={(val) => setSForm((p) => ({ ...p, semester: val, catalogId: '', code: '', name: '' }))} required />
-              <div className="field">
-                <label>Select {terms.subjectLabel} (Master Catalog) *</label>
-                <select
-                  className="select"
-                  value={sForm.catalogId || ''}
-                  onChange={(e) => {
-                    const picked = (db.subjectCatalog || []).find((c) => c.id === e.target.value);
-                    if (!picked) { setSForm((p) => ({ ...p, catalogId: '', code: '', name: '' })); return; }
-                    setSForm((p) => ({ ...p, catalogId: picked.id, code: picked.code, name: picked.name, dept: picked.dept || p.dept, semester: picked.semester || p.semester, type: picked.type || p.type, credits: String(picked.credits || p.credits) }));
-                  }}
-                  required={!editSubId}
-                >
-                  <option value="">Select {terms.subjectLabel}...</option>
-                  {(db.subjectCatalog || [])
-                    .filter((c) => (!sForm.dept || c.dept === sForm.dept) && (!sForm.semester || c.semester === sForm.semester))
-                    .map((c) => <option key={c.id} value={c.id}>{c.code} — {c.name} ({c.type})</option>)}
-                  {(db.subjectCatalog || []).some((c) => (sForm.dept && c.dept !== sForm.dept) || (sForm.semester && c.semester !== sForm.semester)) && (
-                    <optgroup label="All Other Catalog Subjects">
-                      {(db.subjectCatalog || [])
-                        .filter((c) => (sForm.dept && c.dept !== sForm.dept) || (sForm.semester && c.semester !== sForm.semester))
-                        .map((c) => <option key={c.id} value={c.id}>{c.code} — {c.name} ({c.dept} • {c.semester})</option>)}
-                    </optgroup>
-                  )}
+            <div className="row"><BookOpen size={18} color="var(--accent)" /><span className="card-title">{editSubId ? 'Edit Subject Allotment' : 'Allot Subject to Faculty (Select Options from Master Catalog)'}</span></div>
+            <div className="grid-4">
+              <div className="field" style={{ gridColumn: 'span 2' }}>
+                <label>Select {terms.subjectLabel} from Master Catalog</label>
+                <select className="select" value={sForm.catalogId || ''} onChange={(e) => handleSelectCatalogSub(e.target.value)}>
+                  <option value="">Choose {terms.subjectLabel} ({(db.subjectCatalog || []).length} in Master Catalog)...</option>
+                  {(db.subjectCatalog || []).map((c) => (
+                    <option key={c.id} value={c.id}>{c.code} — {c.name} ({c.dept} • {c.semester})</option>
+                  ))}
                 </select>
               </div>
-              <CustomizableSelect label={`${terms.subjectLabel} Type`} group="facility" listKey="subjectTypes" value={sForm.type} onChange={(val) => setSForm((p) => ({ ...p, type: val }))} />
-              <CustomizableSelect label="Credits" group="facility" listKey="creditOptions" value={String(sForm.credits || '4')} onChange={(val) => setSForm((p) => ({ ...p, credits: val }))} />
+              <div className="field">
+                <label>{terms.deptLabel} *</label>
+                <select className="select" value={sForm.dept} onChange={(e) => setSForm({ ...sForm, dept: e.target.value })} required>
+                  <option value="">Select {terms.deptLabel}...</option>
+                  {(db.departments || []).map((d) => <option key={d.id} value={d.code}>{d.code} — {d.name}</option>)}
+                  {sForm.dept && !(db.departments || []).some((d) => d.code === sForm.dept) && <option value={sForm.dept}>{sForm.dept}</option>}
+                </select>
+              </div>
+              <div className="field">
+                <label>{terms.termLabel} *</label>
+                <select className="select" value={sForm.semester} onChange={(e) => setSForm({ ...sForm, semester: e.target.value })}>
+                  {db.masterSettings.semesters.map((s) => <option key={s} value={s}>{s}</option>)}
+                </select>
+              </div>
+              <div className="field">
+                <label>{terms.subjectLabel} Type</label>
+                <select className="select" value={sForm.type} onChange={(e) => setSForm({ ...sForm, type: e.target.value })}>
+                  {facOpts.subjectTypes.map((st) => <option key={st} value={st}>{st}</option>)}
+                </select>
+              </div>
+              <div className="field">
+                <label>Credits</label>
+                <select className="select" value={String(sForm.credits || 4)} onChange={(e) => setSForm({ ...sForm, credits: e.target.value })}>
+                  {facOpts.creditOptions.map((cr) => <option key={cr} value={cr}>{cr}</option>)}
+                </select>
+              </div>
               <div className="field">
                 <label>Allot Faculty *</label>
                 <select className="select" value={sForm.facultyId} onChange={(e) => setSForm({ ...sForm, facultyId: e.target.value })} required>
@@ -263,7 +228,20 @@ export default function AdminOperations() {
                   {db.teachers.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.designation} • {t.dept})</option>)}
                 </select>
               </div>
+              <div className="field">
+                <label>Room / Lab</label>
+                <select className="select" value={sForm.room || ''} onChange={(e) => setSForm({ ...sForm, room: e.target.value })}>
+                  <option value="">Optional Room...</option>
+                  {(db.buildingRooms || []).map((r) => <option key={r.id} value={r.roomNo}>{r.roomNo} — {r.name}</option>)}
+                </select>
+              </div>
             </div>
+            {(db.subjectCatalog || []).length === 0 && (
+              <div className="grid-2">
+                <input className="input" placeholder="Subject Code (e.g. BCS501)" value={sForm.code} onChange={(e) => setSForm({ ...sForm, code: e.target.value })} required />
+                <input className="input" placeholder="Subject Name" value={sForm.name} onChange={(e) => setSForm({ ...sForm, name: e.target.value })} required />
+              </div>
+            )}
             <div className="row">
               <button className="btn btn-primary" type="submit"><Plus size={15} /> {editSubId ? 'Update Allotment' : 'Allot Subject'}</button>
               {editSubId && <button type="button" className="btn" onClick={() => { setEditSubId(null); setSForm(emptySub); }}>Cancel</button>}
@@ -341,6 +319,7 @@ export default function AdminOperations() {
 
       {subTab === 'calendar' && (
         <div className="stack">
+          <UniversalExcelBar datasetKey="semesterCalendar" label="Academic Calendar — Excel Import / Export" />
           <form className="card stack" onSubmit={saveCalendar}>
             <div className="row"><Calendar size={18} color="var(--accent)" /><span className="card-title">{editCalId ? 'Edit Calendar Event' : 'Add Whole Semester Calendar Event'}</span></div>
             <div className="grid-4">
@@ -530,6 +509,7 @@ export default function AdminOperations() {
 
       {subTab === 'events' && (
         <div className="stack">
+          <UniversalExcelBar datasetKey="campusEvents" label="Campus Events — Excel Import / Export" />
           <form className="card stack" onSubmit={publishEvent}>
             <div className="card-title">Publish Campus Event / Placement Drive</div>
             <div className="grid-3">

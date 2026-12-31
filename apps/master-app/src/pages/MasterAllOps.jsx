@@ -3,24 +3,26 @@ import { Plus, Trash2, Check, X, Upload, RefreshCw } from 'lucide-react';
 import {
   useCampusStore,
   getTerminology,
+  getFacilityOptions,
   isReplacementActive,
   PageHeader,
   EmptyState,
   FileUploadButton,
   DownloadFileButton,
-  CustomizableSelect,
+  MasterCustomSelect,
   UniversalExcelBar,
-  getFacilityOptions,
 } from '@campus/shared-core';
 
 export default function MasterAllOps() {
   const { db, updateDb, currentUser, showToast } = useCampusStore();
   const terms = getTerminology(db);
+  const facOpts = getFacilityOptions(db);
+  const deptOptions = (db.departments || []).map((d) => ({ value: d.code, label: `${d.code} — ${d.name}` }));
+  const roomOptions = (db.buildingRooms || []).map((r) => ({ value: r.roomNo, label: `${r.roomNo} — ${r.name}` }));
   const [subTab, setSubTab] = useState('subjects');
 
   // Subjects
-  const facOpts = getFacilityOptions(db);
-  const [sForm, setSForm] = useState({ catalogId: '', code: '', name: '', dept: db.departments[0]?.code || '', semester: db.masterSettings.semesters[0] || '1st Sem', type: facOpts.subjectTypes[0] || 'Theory', credits: facOpts.creditOptions[3] || '4', facultyId: '' });
+  const [sForm, setSForm] = useState({ catalogId: '', code: '', name: '', dept: db.departments[0]?.code || '', semester: db.masterSettings.semesters[0] || '1st Sem', type: facOpts.subjectTypes[0] || 'Theory', credits: '4', room: '', facultyId: '' });
   // Batches (Class & Practical/Lab)
   const [bForm, setBForm] = useState({ name: '', batchType: 'Practical', dept: db.departments[0]?.code || '', semester: db.masterSettings.semesters[0] || '1st Sem', facultyId: '', room: '', studentUsns: [] });
   // Timetable
@@ -38,27 +40,26 @@ export default function MasterAllOps() {
   const [certForm, setCertForm] = useState({ usn: '', type: 'Bonafide Certificate', remarks: '', fileName: '', fileDataUrl: '' });
   const [finForm, setFinForm] = useState({ type: 'Fee Receipt', refName: '', usnOrId: '', amount: '', date: new Date().toISOString().slice(0, 10), mode: 'UPI' });
 
-  const pickCatalogSubject = (catalogId) => {
-    const picked = (db.subjectCatalog || []).find((c) => c.id === catalogId);
-    if (!picked) { setSForm((p) => ({ ...p, catalogId: '', code: '', name: '' })); return; }
+  const handlePickCatalog = (catId) => {
+    const found = (db.subjectCatalog || []).find((c) => c.id === catId);
+    if (!found) {
+      setSForm((p) => ({ ...p, catalogId: '' }));
+      return;
+    }
     setSForm((p) => ({
       ...p,
-      catalogId: picked.id,
-      code: picked.code,
-      name: picked.name,
-      dept: picked.dept || p.dept,
-      semester: picked.semester || p.semester,
-      type: picked.type || p.type,
-      credits: String(picked.credits || p.credits),
+      catalogId: found.id,
+      code: found.code,
+      name: found.name,
+      dept: found.dept || p.dept,
+      semester: found.semester || p.semester,
+      type: found.type || p.type,
+      credits: String(found.credits ?? 4),
     }));
   };
 
   const addSubject = (e) => {
     e.preventDefault();
-    if (!sForm.code.trim() || !sForm.name.trim()) {
-      showToast(`Select a ${terms.subjectLabel} from Master Subject Catalog first.`, 'error');
-      return;
-    }
     const fac = db.teachers.find((t) => t.id === sForm.facultyId);
     updateDb((prev) => ({
       ...prev,
@@ -66,11 +67,10 @@ export default function MasterAllOps() {
         id: `SUB-${Date.now().toString().slice(-4)}`,
         ...sForm,
         code: sForm.code.trim().toUpperCase(),
-        credits: Number(String(sForm.credits || '4').replace(/[^0-9.]/g, '')) || 3,
         facultyName: fac ? fac.name : 'Unassigned',
       }, ...prev.subjects],
     }), `${terms.subjectLabel} allotted by Master!`);
-    setSForm((p) => ({ ...p, catalogId: '', code: '', name: '' }));
+    setSForm({ ...sForm, code: '', name: '' });
   };
 
   const replaceSubFaculty = (subId, facId) => {
@@ -182,37 +182,76 @@ export default function MasterAllOps() {
 
       {subTab === 'subjects' && (
         <div className="stack">
+          <UniversalExcelBar datasetKey="subjects" label={`${terms.subjectLabel} Allotments — Excel Import / Export`} />
+
           <form className="card stack" onSubmit={addSubject}>
-            <div className="card-title">Allot {terms.subjectLabel} to Faculty (Select from Master Subject Catalog)</div>
-            <div className="grid-3">
-              <CustomizableSelect label={terms.deptLabel} group="departments" value={sForm.dept} onChange={(val) => setSForm((p) => ({ ...p, dept: val, catalogId: '', code: '', name: '' }))} required allowEmpty />
-              <CustomizableSelect label={terms.termLabel} group="semesters" value={sForm.semester} onChange={(val) => setSForm((p) => ({ ...p, semester: val, catalogId: '', code: '', name: '' }))} required />
-              <div className="field">
-                <label>Select {terms.subjectLabel} (Master Catalog) *</label>
-                <select className="select" value={sForm.catalogId} onChange={(e) => pickCatalogSubject(e.target.value)} required>
-                  <option value="">Select {terms.subjectLabel}...</option>
-                  {(db.subjectCatalog || [])
-                    .filter((c) => (!sForm.dept || c.dept === sForm.dept) && (!sForm.semester || c.semester === sForm.semester))
-                    .map((c) => <option key={c.id} value={c.id}>{c.code} — {c.name} ({c.type})</option>)}
-                  {(db.subjectCatalog || []).some((c) => (sForm.dept && c.dept !== sForm.dept) || (sForm.semester && c.semester !== sForm.semester)) && (
-                    <optgroup label="All Other Catalog Subjects">
-                      {(db.subjectCatalog || [])
-                        .filter((c) => (sForm.dept && c.dept !== sForm.dept) || (sForm.semester && c.semester !== sForm.semester))
-                        .map((c) => <option key={c.id} value={c.id}>{c.code} — {c.name} ({c.dept} • {c.semester})</option>)}
-                    </optgroup>
-                  )}
+            <div className="card-title">Allot {terms.subjectLabel} to Faculty (Select Options from Master Catalog)</div>
+            <div className="grid-4">
+              <div className="field" style={{ gridColumn: 'span 2' }}>
+                <label>Select {terms.subjectLabel} from Master Catalog</label>
+                <select className="select" value={sForm.catalogId} onChange={(e) => handlePickCatalog(e.target.value)}>
+                  <option value="">Choose from Master Catalog ({(db.subjectCatalog || []).length} subjects)...</option>
+                  {(db.subjectCatalog || []).map((c) => (
+                    <option key={c.id} value={c.id}>{c.code} — {c.name} ({c.dept} • {c.semester})</option>
+                  ))}
                 </select>
               </div>
-              <CustomizableSelect label={`${terms.subjectLabel} Type`} group="facility" listKey="subjectTypes" value={sForm.type} onChange={(val) => setSForm((p) => ({ ...p, type: val }))} />
-              <CustomizableSelect label="Credits" group="facility" listKey="creditOptions" value={String(sForm.credits)} onChange={(val) => setSForm((p) => ({ ...p, credits: val }))} />
+              <MasterCustomSelect
+                label={terms.deptLabel}
+                optionGroup="departments"
+                value={sForm.dept}
+                onChange={(val) => setSForm((p) => ({ ...p, dept: val }))}
+                options={deptOptions}
+                allowEmpty
+                required
+              />
+              <MasterCustomSelect
+                label={terms.termLabel}
+                optionGroup="semesters"
+                value={sForm.semester}
+                onChange={(val) => setSForm((p) => ({ ...p, semester: val }))}
+                options={db.masterSettings.semesters}
+                required
+              />
+              <MasterCustomSelect
+                label={`${terms.subjectLabel} Type`}
+                optionGroup="facility"
+                listKey="subjectTypes"
+                value={sForm.type}
+                onChange={(val) => setSForm((p) => ({ ...p, type: val }))}
+                options={facOpts.subjectTypes}
+              />
+              <MasterCustomSelect
+                label="Credits"
+                optionGroup="facility"
+                listKey="creditOptions"
+                value={String(sForm.credits || '4')}
+                onChange={(val) => setSForm((p) => ({ ...p, credits: val }))}
+                options={facOpts.creditOptions}
+              />
               <div className="field">
-                <label>Allot Faculty *</label>
+                <label>Select Faculty *</label>
                 <select className="select" value={sForm.facultyId} onChange={(e) => setSForm({ ...sForm, facultyId: e.target.value })} required>
-                  <option value="">Select Faculty...</option>
-                  {db.teachers.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.designation} • {t.dept})</option>)}
+                  <option value="">Allot Faculty...</option>
+                  {db.teachers.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.designation})</option>)}
                 </select>
               </div>
+              <MasterCustomSelect
+                label="Room / Lab"
+                optionGroup="rooms"
+                value={sForm.room || ''}
+                onChange={(val) => setSForm((p) => ({ ...p, room: val }))}
+                options={roomOptions}
+                allowEmpty
+                emptyLabel="Optional Room..."
+              />
             </div>
+            {(db.subjectCatalog || []).length === 0 && (
+              <div className="grid-2">
+                <input className="input" placeholder="Or enter Code manually (e.g. BCS501)" value={sForm.code} onChange={(e) => setSForm({ ...sForm, code: e.target.value })} required />
+                <input className="input" placeholder={`Or enter ${terms.subjectLabel} Name manually`} value={sForm.name} onChange={(e) => setSForm({ ...sForm, name: e.target.value })} required />
+              </div>
+            )}
             <div><button className="btn btn-primary" type="submit"><Plus size={15} /> Allot {terms.subjectLabel}</button></div>
           </form>
 
@@ -246,25 +285,33 @@ export default function MasterAllOps() {
             <div className="row" style={{ justifyContent: 'space-between' }}>
               <span className="card-title">Quick Timetable Slot Control</span>
               <div className="row">
-                <select className="select" style={{ width: 140 }} value={ttDept} onChange={(e) => setTtDept(e.target.value)}><option value="">All</option>{(db.departments || []).map((d) => <option key={d.id} value={d.code}>{d.code}</option>)}</select>
+                <input className="input" style={{ width: 120 }} value={ttDept} onChange={(e) => setTtDept(e.target.value)} />
                 <select className="select" style={{ width: 140 }} value={ttSem} onChange={(e) => setTtSem(e.target.value)}>
                   {db.masterSettings.semesters.map((s) => <option key={s}>{s}</option>)}
                 </select>
               </div>
             </div>
             <div className="grid-3">
-              <select className="select" value={cellForm.day} onChange={(e) => setCellForm({ ...cellForm, day: e.target.value })}>{db.timetable.days.map((d) => <option key={d}>{d}</option>)}</select>
-              <select className="select" value={cellForm.slot} onChange={(e) => setCellForm({ ...cellForm, slot: e.target.value })}>{db.timetable.slots.map((s) => <option key={s}>{s}</option>)}</select>
-              <select className="select" value={cellForm.subjectId} onChange={(e) => setCellForm({ ...cellForm, subjectId: e.target.value })} required>
-                <option value="">Select {terms.subjectLabel}...</option>
-                {db.subjects.map((s) => <option key={s.id} value={s.id}>{s.code} {s.name}</option>)}
-              </select>
-              <input className="input" placeholder="Room / Ward / Lab" value={cellForm.room} onChange={(e) => setCellForm({ ...cellForm, room: e.target.value })} />
-              <select className="select" value={cellForm.replacementFacultyId} onChange={(e) => setCellForm({ ...cellForm, replacementFacultyId: e.target.value })}>
-                <option value="">No Replacement</option>
-                {db.teachers.map((t) => <option key={t.id} value={t.id}>Replace with: {t.name}</option>)}
-              </select>
-              <button className="btn btn-primary" type="submit"><RefreshCw size={14} /> Update Timetable</button>
+              <MasterCustomSelect label="Day" optionGroup="days" value={cellForm.day} onChange={(val) => setCellForm((p) => ({ ...p, day: val }))} options={db.timetable.days} />
+              <MasterCustomSelect label="Time Slot" optionGroup="slots" value={cellForm.slot} onChange={(val) => setCellForm((p) => ({ ...p, slot: val }))} options={db.timetable.slots} />
+              <div className="field">
+                <label>Allotted {terms.subjectLabel} *</label>
+                <select className="select" value={cellForm.subjectId} onChange={(e) => setCellForm({ ...cellForm, subjectId: e.target.value })} required>
+                  <option value="">Select {terms.subjectLabel}...</option>
+                  {db.subjects.map((s) => <option key={s.id} value={s.id}>{s.code} {s.name}</option>)}
+                </select>
+              </div>
+              <MasterCustomSelect label="Room / Ward / Lab" optionGroup="rooms" value={cellForm.room} onChange={(val) => setCellForm((p) => ({ ...p, room: val }))} options={roomOptions} allowEmpty emptyLabel="Select Room..." />
+              <div className="field">
+                <label>Replacement Faculty (Optional)</label>
+                <select className="select" value={cellForm.replacementFacultyId} onChange={(e) => setCellForm({ ...cellForm, replacementFacultyId: e.target.value })}>
+                  <option value="">No Replacement</option>
+                  {db.teachers.map((t) => <option key={t.id} value={t.id}>Replace with: {t.name}</option>)}
+                </select>
+              </div>
+              <div className="field" style={{ justifyContent: 'flex-end' }}>
+                <button className="btn btn-primary" type="submit"><RefreshCw size={14} /> Update Timetable</button>
+              </div>
             </div>
           </form>
         </div>
@@ -343,7 +390,9 @@ export default function MasterAllOps() {
       )}
 
       {subTab === 'exams' && (
-        <div className="grid-2">
+        <div className="stack">
+          <UniversalExcelBar datasetKey="exams" label="Examination Schedule — Excel Import / Export" />
+          <div className="grid-2">
           <form className="card stack" onSubmit={(e) => {
             e.preventDefault();
             const sub = db.subjects.find((s) => s.id === exForm.subjectId);
@@ -390,6 +439,7 @@ export default function MasterAllOps() {
               <button className="btn btn-primary" type="submit"><Upload size={14} /> Upload</button>
             </div>
           </form>
+          </div>
         </div>
       )}
 
@@ -508,55 +558,64 @@ export default function MasterAllOps() {
       )}
 
       {subTab === 'office' && (
-        <div className="grid-3">
-          <form className="card stack" onSubmit={(e) => {
-            e.preventDefault();
-            updateDb((p) => ({ ...p, semesterCalendar: [...p.semesterCalendar, { id: `CAL-${Date.now().toString().slice(-4)}`, ...cForm }].sort((a, b) => a.date.localeCompare(b.date)) }), 'Calendar event added!');
-            setCForm({ date: '', endDate: '', title: '', category: 'Academic', description: '' });
-          }}>
-            <div className="card-title">Add {terms.termLabel} Calendar ({db.semesterCalendar.length})</div>
-            <input type="date" className="input" value={cForm.date} onChange={(e) => setCForm({ ...cForm, date: e.target.value })} required />
-            <input className="input" placeholder="Event Title" value={cForm.title} onChange={(e) => setCForm({ ...cForm, title: e.target.value })} required />
-            <input className="input" placeholder="Description" value={cForm.description} onChange={(e) => setCForm({ ...cForm, description: e.target.value })} />
-            <button className="btn btn-primary" type="submit"><Plus size={14} /> Add Event</button>
-          </form>
+        <div className="stack">
+          <div className="grid-2">
+            <UniversalExcelBar datasetKey="semesterCalendar" label={`${terms.termLabel} Calendar — Excel Import / Export`} />
+            <UniversalExcelBar datasetKey="financeRecords" label="Finance & Fee Ledger — Excel Import / Export" />
+          </div>
+          <div className="grid-3">
+            <form className="card stack" onSubmit={(e) => {
+              e.preventDefault();
+              updateDb((p) => ({ ...p, semesterCalendar: [...p.semesterCalendar, { id: `CAL-${Date.now().toString().slice(-4)}`, ...cForm }].sort((a, b) => a.date.localeCompare(b.date)) }), 'Calendar event added!');
+              setCForm({ date: '', endDate: '', title: '', category: facOpts.calendarCategories[0] || 'Academic', description: '' });
+            }}>
+              <div className="card-title">Add {terms.termLabel} Calendar ({db.semesterCalendar.length})</div>
+              <input type="date" className="input" value={cForm.date} onChange={(e) => setCForm({ ...cForm, date: e.target.value })} required />
+              <MasterCustomSelect label="Event Category" optionGroup="facility" listKey="calendarCategories" value={cForm.category} onChange={(val) => setCForm((p) => ({ ...p, category: val }))} options={facOpts.calendarCategories} />
+              <input className="input" placeholder="Event Title" value={cForm.title} onChange={(e) => setCForm({ ...cForm, title: e.target.value })} required />
+              <input className="input" placeholder="Description" value={cForm.description} onChange={(e) => setCForm({ ...cForm, description: e.target.value })} />
+              <button className="btn btn-primary" type="submit"><Plus size={14} /> Add Event</button>
+            </form>
 
-          <form className="card stack" onSubmit={(e) => {
-            e.preventDefault();
-            const st = db.students.find((s) => s.usn === certForm.usn);
-            if (!st) return;
-            updateDb((p) => ({ ...p, certificates: [{ id: `CERT-${Date.now().toString().slice(-4)}`, usn: st.usn, studentName: st.name, type: certForm.type, remarks: certForm.remarks, fileName: certForm.fileName, fileDataUrl: certForm.fileDataUrl, uploadedBy: `${currentUser.name} (Master)`, uploadedAt: new Date().toISOString().slice(0, 10) }, ...p.certificates] }), 'Certificate uploaded!');
-            setCertForm({ usn: '', type: 'Bonafide Certificate', remarks: '', fileName: '', fileDataUrl: '' });
-          }}>
-            <div className="card-title">Upload Certificate ({db.certificates.length})</div>
-            <select className="select" value={certForm.usn} onChange={(e) => setCertForm({ ...certForm, usn: e.target.value })} required>
-              <option value="">Select Student...</option>
-              {db.students.map((s) => <option key={s.usn} value={s.usn}>{s.name} ({s.usn})</option>)}
-            </select>
-            <input className="input" placeholder="Certificate Type" value={certForm.type} onChange={(e) => setCertForm({ ...certForm, type: e.target.value })} required />
-            <FileUploadButton label={certForm.fileName || 'Attach File'} onUploaded={(f) => setCertForm((p) => ({ ...p, fileName: f.name, fileDataUrl: f.dataUrl }))} onError={(m) => showToast(m, 'error')} />
-            <button className="btn btn-primary" type="submit"><Upload size={14} /> Upload</button>
-          </form>
+            <form className="card stack" onSubmit={(e) => {
+              e.preventDefault();
+              const st = db.students.find((s) => s.usn === certForm.usn);
+              if (!st) return;
+              updateDb((p) => ({ ...p, certificates: [{ id: `CERT-${Date.now().toString().slice(-4)}`, usn: st.usn, studentName: st.name, type: certForm.type, remarks: certForm.remarks, fileName: certForm.fileName, fileDataUrl: certForm.fileDataUrl, uploadedBy: `${currentUser.name} (Master)`, uploadedAt: new Date().toISOString().slice(0, 10) }, ...p.certificates] }), 'Certificate uploaded!');
+              setCertForm({ usn: '', type: facOpts.certificateTypes[0] || 'Bonafide Certificate', remarks: '', fileName: '', fileDataUrl: '' });
+            }}>
+              <div className="card-title">Upload Certificate ({db.certificates.length})</div>
+              <div className="field">
+                <label>Select Student *</label>
+                <select className="select" value={certForm.usn} onChange={(e) => setCertForm({ ...certForm, usn: e.target.value })} required>
+                  <option value="">Select Student...</option>
+                  {db.students.map((s) => <option key={s.usn} value={s.usn}>{s.name} ({s.usn})</option>)}
+                </select>
+              </div>
+              <MasterCustomSelect label="Certificate Type" optionGroup="facility" listKey="certificateTypes" value={certForm.type} onChange={(val) => setCertForm((p) => ({ ...p, type: val }))} options={facOpts.certificateTypes} required />
+              <FileUploadButton label={certForm.fileName || 'Attach File'} onUploaded={(f) => setCertForm((p) => ({ ...p, fileName: f.name, fileDataUrl: f.dataUrl }))} onError={(m) => showToast(m, 'error')} />
+              <button className="btn btn-primary" type="submit"><Upload size={14} /> Upload</button>
+            </form>
 
-          <form className="card stack" onSubmit={(e) => {
-            e.preventDefault();
-            const amt = Number(finForm.amount);
-            updateDb((p) => ({
-              ...p,
-              financeRecords: [{ id: `FIN-${Date.now().toString().slice(-4)}`, ...finForm, amount: amt, receiptNo: `RCPT-${Date.now().toString().slice(-5)}`, createdBy: `${currentUser.name} (Master)` }, ...p.financeRecords],
-              students: finForm.type === 'Fee Receipt' && finForm.usnOrId ? p.students.map((s) => (s.usn.toUpperCase() === finForm.usnOrId.trim().toUpperCase() ? { ...s, feePaid: (Number(s.feePaid) || 0) + amt } : s)) : p.students,
-            }), 'Finance entry recorded!');
-            setFinForm({ ...finForm, refName: '', usnOrId: '', amount: '' });
-          }}>
-            <div className="card-title">Record Finance Entry ({db.financeRecords.length})</div>
-            <select className="select" value={finForm.type} onChange={(e) => setFinForm({ ...finForm, type: e.target.value })}>
-              <option>Fee Receipt</option><option>Salary</option><option>Scholarship</option><option>Expense</option>
-            </select>
-            <input className="input" placeholder="Name" value={finForm.refName} onChange={(e) => setFinForm({ ...finForm, refName: e.target.value })} required />
-            <input className="input" placeholder={`${terms.idLabel} (optional)`} value={finForm.usnOrId} onChange={(e) => setFinForm({ ...finForm, usnOrId: e.target.value })} />
-            <input type="number" className="input" placeholder="Amount (₹)" value={finForm.amount} onChange={(e) => setFinForm({ ...finForm, amount: e.target.value })} required />
-            <button className="btn btn-primary" type="submit"><Plus size={14} /> Save</button>
-          </form>
+            <form className="card stack" onSubmit={(e) => {
+              e.preventDefault();
+              const amt = Number(finForm.amount);
+              updateDb((p) => ({
+                ...p,
+                financeRecords: [{ id: `FIN-${Date.now().toString().slice(-4)}`, ...finForm, amount: amt, receiptNo: `RCPT-${Date.now().toString().slice(-5)}`, createdBy: `${currentUser.name} (Master)` }, ...p.financeRecords],
+                students: finForm.type === 'Fee Receipt' && finForm.usnOrId ? p.students.map((s) => ((s.usn || '').toUpperCase() === finForm.usnOrId.trim().toUpperCase() ? { ...s, feePaid: (Number(s.feePaid) || 0) + amt } : s)) : p.students,
+              }), 'Finance entry recorded!');
+              setFinForm({ ...finForm, refName: '', usnOrId: '', amount: '' });
+            }}>
+              <div className="card-title">Record Finance Entry ({db.financeRecords.length})</div>
+              <MasterCustomSelect label="Finance Entry Type" optionGroup="facility" listKey="financeTypes" value={finForm.type} onChange={(val) => setFinForm((p) => ({ ...p, type: val }))} options={facOpts.financeTypes} />
+              <MasterCustomSelect label="Payment Mode" optionGroup="facility" listKey="paymentModes" value={finForm.mode} onChange={(val) => setFinForm((p) => ({ ...p, mode: val }))} options={facOpts.paymentModes} />
+              <input className="input" placeholder="Name" value={finForm.refName} onChange={(e) => setFinForm({ ...finForm, refName: e.target.value })} required />
+              <input className="input" placeholder={`${terms.idLabel} (optional)`} value={finForm.usnOrId} onChange={(e) => setFinForm({ ...finForm, usnOrId: e.target.value })} />
+              <input type="number" className="input" placeholder="Amount (₹)" value={finForm.amount} onChange={(e) => setFinForm({ ...finForm, amount: e.target.value })} required />
+              <button className="btn btn-primary" type="submit"><Plus size={14} /> Save</button>
+            </form>
+          </div>
         </div>
       )}
     </div>

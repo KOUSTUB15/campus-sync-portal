@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { Send, Trash2, Cloud, Download, Upload, RotateCcw } from 'lucide-react';
-import { useCampusStore, PageHeader, EmptyState, GitHubSyncModal, DoubleConfirmResetModal } from '@campus/shared-core';
+import { useCampusStore, getFacilityOptions, PageHeader, EmptyState, GitHubSyncModal, DoubleConfirmResetModal, MasterCustomSelect } from '@campus/shared-core';
 
 export default function NoticesSync() {
   const { db, updateDb, wipeAllData, syncMeta, ghConfig } = useCampusStore();
+  const facOpts = getFacilityOptions(db);
   const [notice, setNotice] = useState({ title: '', body: '', audience: 'All Portals', priority: 'High' });
   const [syncOpen, setSyncOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);

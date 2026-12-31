@@ -13,6 +13,7 @@ import {
   Building2,
   Send,
   Search,
+  BookOpen,
 } from 'lucide-react';
 import { useCampusStore, PORTAL_CONFIG, getPortalUrl, getTerminology, StatCard, PageHeader, BarChart } from '@campus/shared-core';
 
@@ -47,6 +48,7 @@ export default function Dashboard({ onNavigate }) {
         subtitle={`Field: ${db.masterSettings.educationField || 'Engineering'} • Academic Year ${db.masterSettings.academicYear} • Active ${terms.termLabel}: ${db.masterSettings.activeSemester}`}
         actions={
           <>
+            <button className="btn" onClick={() => onNavigate('subjects_master')}><BookOpen size={15} /> Subjects Master</button>
             <button className="btn" onClick={() => onNavigate('vehicles')}><Bus size={15} /> Vehicles &amp; Fleet</button>
             <button className="btn" onClick={() => onNavigate('buildings')}><Building2 size={15} /> Buildings &amp; Hostels</button>
             <button className="btn" onClick={() => onNavigate('portal_requests')}><Send size={15} /> Requests / Founder {pendingAdminReqs > 0 ? `(${pendingAdminReqs})` : ''}</button>

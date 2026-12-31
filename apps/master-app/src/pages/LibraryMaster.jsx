@@ -1,18 +1,11 @@
 import React, { useState } from 'react';
 import { Plus, Edit3, Trash2, BookOpen, Search } from 'lucide-react';
-import {
-  useCampusStore,
-  getFacilityOptions,
-  PageHeader,
-  EmptyState,
-  CustomizableSelect,
-  UniversalExcelBar,
-} from '@campus/shared-core';
+import { useCampusStore, getFacilityOptions, PageHeader, EmptyState, MasterCustomSelect, UniversalExcelBar } from '@campus/shared-core';
 
 export default function LibraryMaster() {
   const { db, updateDb } = useCampusStore();
   const facOpts = getFacilityOptions(db);
-  const emptyBook = { title: '', author: '', isbn: '', category: facOpts.bookCategories[0] || 'Textbook', totalCopies: 1, availableCopies: 1, shelf: '' };
+  const emptyBook = { title: '', author: '', isbn: '', category: 'Textbook', totalCopies: 1, availableCopies: 1, shelf: '' };
   const [form, setForm] = useState(emptyBook);
   const [editId, setEditId] = useState(null);
   const [search, setSearch] = useState('');
@@ -37,39 +30,13 @@ export default function LibraryMaster() {
     updateDb((prev) => ({ ...prev, libraryBooks: prev.libraryBooks.filter((b) => b.id !== id) }), 'Book deleted from catalog');
   };
 
-  const bookCols = [
-    { key: 'title', label: 'Book Title', required: true, sample: 'Operating System Concepts', aliases: ['book', 'name'] },
-    { key: 'author', label: 'Author', required: true, sample: 'Abraham Silberschatz', aliases: ['writer', 'authors'] },
-    { key: 'isbn', label: 'ISBN / Book Code', sample: '978-1119800361', aliases: ['code', 'bookcode'] },
-    { key: 'category', label: 'Category', sample: 'Textbook', aliases: ['type'] },
-    { key: 'totalCopies', label: 'Total Copies', sample: '10', aliases: ['copies', 'qty', 'quantity'] },
-    { key: 'availableCopies', label: 'Available Copies', sample: '10', aliases: ['available'] },
-    { key: 'shelf', label: 'Shelf / Rack No', sample: 'Rack A-4', aliases: ['rack', 'location'] },
-  ];
-
-  const handleImportBooks = (rows) => {
-    updateDb((prev) => {
-      const additions = rows.map((r, i) => ({
-        id: `BK-${Date.now().toString().slice(-4)}-${i}`,
-        title: String(r.title || '').trim(),
-        author: String(r.author || '').trim(),
-        isbn: String(r.isbn || '').trim(),
-        category: String(r.category || 'Textbook').trim(),
-        totalCopies: Math.max(1, Number(r.totalCopies) || 1),
-        availableCopies: r.availableCopies !== '' && r.availableCopies !== undefined ? Math.max(0, Number(r.availableCopies)) : Math.max(1, Number(r.totalCopies) || 1),
-        shelf: String(r.shelf || '').trim(),
-      })).filter((b) => b.title);
-      return { ...prev, libraryBooks: [...additions, ...(prev.libraryBooks || [])] };
-    }, `Imported ${rows.length} book(s) into Master Library Catalog!`);
-  };
-
   const q = search.trim().toLowerCase();
 
   return (
     <div className="stack">
       <PageHeader
         title="Master Library Catalog (Available Books)"
-        subtitle="Add, edit, bulk-import from Excel, or export available books in the institution library. Syncs live with College & Librarian portals."
+        subtitle="Add, edit, or delete available books in the institution library. Syncs live with College & Librarian portals."
         actions={
           <div className="row">
             <Search size={15} color="var(--text-muted)" />
@@ -78,22 +45,7 @@ export default function LibraryMaster() {
         }
       />
 
-      <UniversalExcelBar
-        title="Library Books — Bulk Excel Import & Export"
-        fileBaseName="Library-Books"
-        sheetName="Library_Books"
-        columns={bookCols}
-        exportRows={db.libraryBooks.map((b) => ({
-          'Book Title': b.title,
-          'Author': b.author,
-          'ISBN / Book Code': b.isbn || '',
-          'Category': b.category,
-          'Total Copies': b.totalCopies,
-          'Available Copies': b.availableCopies,
-          'Shelf / Rack No': b.shelf || '',
-        }))}
-        onImportRows={handleImportBooks}
-      />
+      <UniversalExcelBar datasetKey="libraryBooks" label="Library Books Catalog — Excel Import / Export" />
 
       <form className="card stack" onSubmit={saveBook}>
         <div className="row"><BookOpen size={18} color="var(--accent)" /><span className="card-title">{editId ? 'Edit Library Book' : 'Add Available Book'}</span></div>
@@ -101,12 +53,13 @@ export default function LibraryMaster() {
           <div className="field"><label>Book Title</label><input className="input" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required /></div>
           <div className="field"><label>Author</label><input className="input" value={form.author} onChange={(e) => setForm({ ...form, author: e.target.value })} required /></div>
           <div className="field"><label>ISBN / Book Code</label><input className="input" value={form.isbn} onChange={(e) => setForm({ ...form, isbn: e.target.value })} /></div>
-          <CustomizableSelect
+          <MasterCustomSelect
             label="Category"
-            group="facility"
+            optionGroup="facility"
             listKey="bookCategories"
             value={form.category}
             onChange={(val) => setForm((p) => ({ ...p, category: val }))}
+            options={facOpts.bookCategories}
           />
           <div className="field"><label>Total Copies</label><input type="number" min="1" className="input" value={form.totalCopies} onChange={(e) => setForm({ ...form, totalCopies: e.target.value })} required /></div>
           <div className="field"><label>Available Copies</label><input type="number" min="0" className="input" value={form.availableCopies} onChange={(e) => setForm({ ...form, availableCopies: e.target.value })} required /></div>
@@ -120,11 +73,11 @@ export default function LibraryMaster() {
 
       <div className="card">
         {db.libraryBooks.length === 0 ? (
-          <EmptyState title="No Library Books Added Yet" message="Use the form above or Import Excel to add available books." />
+          <EmptyState title="No Library Books Added Yet" message="Use the form above to record available books in your library." />
         ) : (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Title &amp; Author</th><th>ISBN</th><th>Category</th><th>Shelf</th><th>Available / Total</th><th>Actions</th></tr></thead>
+              <thead><tr><th>Title & Author</th><th>ISBN</th><th>Category</th><th>Shelf</th><th>Available / Total</th><th>Actions</th></tr></thead>
               <tbody>
                 {db.libraryBooks.filter((b) => `${b.title} ${b.author} ${b.isbn}`.toLowerCase().includes(q)).map((b) => (
                   <tr key={b.id}>

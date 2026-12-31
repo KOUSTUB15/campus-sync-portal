@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { BookOpen, Plus, CheckCircle2 } from 'lucide-react';
-import { useCampusStore, StatCard, PageHeader, EmptyState } from '@campus/shared-core';
+import { useCampusStore, StatCard, PageHeader, EmptyState, UniversalExcelBar } from '@campus/shared-core';
 
 export default function LibrarianPortal() {
   const { db, updateDb } = useCampusStore();
@@ -41,6 +41,8 @@ export default function LibrarianPortal() {
   return (
     <div className="stack">
       <PageHeader title="Librarian Portal — Catalog & Book Issues" subtitle="Available books synced from Master Settings. Issue and return books strictly for library operations." />
+
+      <UniversalExcelBar datasetKey="libraryBooks" label="Library Catalog — Excel Import / Export" />
 
       <div className="grid-3">
         <StatCard label="Book Titles" value={db.libraryBooks.length} icon={BookOpen} />
