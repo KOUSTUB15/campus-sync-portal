@@ -196,7 +196,8 @@ const TABS = [
 ];
 
 export function StudentAdmissionForm({ editingRecord, onSaved, onCancelEdit }) {
-  const { db, updateDb, showToast } = useCampusStore();
+  const { db, updateDb, portalRole, showToast } = useCampusStore();
+  const canCustomize = portalRole === 'master';
   const terms = getTerminology(db);
   const admOpts = getAdmissionOptions(db);
   const facOpts = getFacilityOptions(db);
@@ -553,7 +554,7 @@ export function StudentAdmissionForm({ editingRecord, onSaved, onCancelEdit }) {
                       {deptOptions.map((d) => <option key={d} value={d}>{d}</option>)}
                       {form.dept && !deptOptions.includes(form.dept) && <option value={form.dept}>{form.dept}</option>}
                     </select>
-                    {showCustom.departments && (
+                    {canCustomize && showCustom.departments && (
                       <div className="row" style={{ flexWrap: 'nowrap', marginTop: 4 }}>
                         <input className="input" style={{ padding: '5px 8px', fontSize: 12 }} placeholder={`New ${terms.deptLabel}...`} value={customDraft.departments} onChange={(e) => setCustomDraft((p) => ({ ...p, departments: e.target.value }))} />
                         <button type="button" className="btn btn-sm btn-primary" onClick={() => addCustomOption('departments', 'dept')}>Add</button>
@@ -577,7 +578,7 @@ export function StudentAdmissionForm({ editingRecord, onSaved, onCancelEdit }) {
                       {admOpts.admissionQuotas.map((q) => <option key={q} value={q}>{q}</option>)}
                       {form.admissionQuota && !admOpts.admissionQuotas.includes(form.admissionQuota) && <option value={form.admissionQuota}>{form.admissionQuota}</option>}
                     </select>
-                    {showCustom.admissionQuotas && (
+                    {canCustomize && showCustom.admissionQuotas && (
                       <div className="row" style={{ flexWrap: 'nowrap', marginTop: 4 }}>
                         <input className="input" style={{ padding: '5px 8px', fontSize: 12 }} placeholder="New Quota..." value={customDraft.admissionQuotas} onChange={(e) => setCustomDraft((p) => ({ ...p, admissionQuotas: e.target.value }))} />
                         <button type="button" className="btn btn-sm btn-primary" onClick={() => addCustomOption('admissionQuotas', 'admissionQuota')}>Add</button>
@@ -594,7 +595,7 @@ export function StudentAdmissionForm({ editingRecord, onSaved, onCancelEdit }) {
                       {admOpts.admissionTypes.map((at) => <option key={at} value={at}>{at}</option>)}
                       {form.admissionType && !admOpts.admissionTypes.includes(form.admissionType) && <option value={form.admissionType}>{form.admissionType}</option>}
                     </select>
-                    {showCustom.admissionTypes && (
+                    {canCustomize && showCustom.admissionTypes && (
                       <div className="row" style={{ flexWrap: 'nowrap', marginTop: 4 }}>
                         <input className="input" style={{ padding: '5px 8px', fontSize: 12 }} placeholder="New Type..." value={customDraft.admissionTypes} onChange={(e) => setCustomDraft((p) => ({ ...p, admissionTypes: e.target.value }))} />
                         <button type="button" className="btn btn-sm btn-primary" onClick={() => addCustomOption('admissionTypes', 'admissionType')}>Add</button>
@@ -685,7 +686,7 @@ export function StudentAdmissionForm({ editingRecord, onSaved, onCancelEdit }) {
                             {facOpts.hostelBlocks.map((x) => <option key={x} value={x}>{x}</option>)}
                             {form.hostelBlock && !facOpts.hostelBlocks.includes(form.hostelBlock) && <option value={form.hostelBlock}>{form.hostelBlock}</option>}
                           </select>
-                          {showCustom.hostelBlocks && (
+                          {canCustomize && showCustom.hostelBlocks && (
                             <div className="row" style={{ flexWrap: 'nowrap', marginTop: 4 }}>
                               <input className="input" style={{ padding: '5px 8px', fontSize: 12 }} placeholder="New Hostel Block..." value={customDraft.hostelBlocks || ''} onChange={(e) => setCustomDraft((p) => ({ ...p, hostelBlocks: e.target.value }))} />
                               <button type="button" className="btn btn-sm btn-primary" onClick={() => addCustomOption('hostelBlocks', 'hostelBlock', 'facility')}>Add</button>
@@ -701,7 +702,7 @@ export function StudentAdmissionForm({ editingRecord, onSaved, onCancelEdit }) {
                             {facOpts.hostelRoomTypes.map((x) => <option key={x} value={x}>{x}</option>)}
                             {form.hostelRoomType && !facOpts.hostelRoomTypes.includes(form.hostelRoomType) && <option value={form.hostelRoomType}>{form.hostelRoomType}</option>}
                           </select>
-                          {showCustom.hostelRoomTypes && (
+                          {canCustomize && showCustom.hostelRoomTypes && (
                             <div className="row" style={{ flexWrap: 'nowrap', marginTop: 4 }}>
                               <input className="input" style={{ padding: '5px 8px', fontSize: 12 }} placeholder="New Room Type..." value={customDraft.hostelRoomTypes || ''} onChange={(e) => setCustomDraft((p) => ({ ...p, hostelRoomTypes: e.target.value }))} />
                               <button type="button" className="btn btn-sm btn-primary" onClick={() => addCustomOption('hostelRoomTypes', 'hostelRoomType', 'facility')}>Add</button>
@@ -735,7 +736,7 @@ export function StudentAdmissionForm({ editingRecord, onSaved, onCancelEdit }) {
                             {facOpts.messUnits.map((x) => <option key={x} value={x}>{x}</option>)}
                             {form.messUnit && !facOpts.messUnits.includes(form.messUnit) && <option value={form.messUnit}>{form.messUnit}</option>}
                           </select>
-                          {showCustom.messUnits && (
+                          {canCustomize && showCustom.messUnits && (
                             <div className="row" style={{ flexWrap: 'nowrap', marginTop: 4 }}>
                               <input className="input" style={{ padding: '5px 8px', fontSize: 12 }} placeholder="New Mess Unit..." value={customDraft.messUnits || ''} onChange={(e) => setCustomDraft((p) => ({ ...p, messUnits: e.target.value }))} />
                               <button type="button" className="btn btn-sm btn-primary" onClick={() => addCustomOption('messUnits', 'messUnit', 'facility')}>Add</button>
@@ -751,7 +752,7 @@ export function StudentAdmissionForm({ editingRecord, onSaved, onCancelEdit }) {
                             {facOpts.messPlans.map((x) => <option key={x} value={x}>{x}</option>)}
                             {form.messPlan && !facOpts.messPlans.includes(form.messPlan) && <option value={form.messPlan}>{form.messPlan}</option>}
                           </select>
-                          {showCustom.messPlans && (
+                          {canCustomize && showCustom.messPlans && (
                             <div className="row" style={{ flexWrap: 'nowrap', marginTop: 4 }}>
                               <input className="input" style={{ padding: '5px 8px', fontSize: 12 }} placeholder="New Mess Plan..." value={customDraft.messPlans || ''} onChange={(e) => setCustomDraft((p) => ({ ...p, messPlans: e.target.value }))} />
                               <button type="button" className="btn btn-sm btn-primary" onClick={() => addCustomOption('messPlans', 'messPlan', 'facility')}>Add</button>
@@ -767,7 +768,7 @@ export function StudentAdmissionForm({ editingRecord, onSaved, onCancelEdit }) {
                             {facOpts.mealPreferences.map((x) => <option key={x} value={x}>{x}</option>)}
                             {form.mealPreference && !facOpts.mealPreferences.includes(form.mealPreference) && <option value={form.mealPreference}>{form.mealPreference}</option>}
                           </select>
-                          {showCustom.mealPreferences && (
+                          {canCustomize && showCustom.mealPreferences && (
                             <div className="row" style={{ flexWrap: 'nowrap', marginTop: 4 }}>
                               <input className="input" style={{ padding: '5px 8px', fontSize: 12 }} placeholder="New Preference..." value={customDraft.mealPreferences || ''} onChange={(e) => setCustomDraft((p) => ({ ...p, mealPreferences: e.target.value }))} />
                               <button type="button" className="btn btn-sm btn-primary" onClick={() => addCustomOption('mealPreferences', 'mealPreference', 'facility')}>Add</button>
@@ -800,7 +801,7 @@ export function StudentAdmissionForm({ editingRecord, onSaved, onCancelEdit }) {
                             {facOpts.busRoutes.map((x) => <option key={x} value={x}>{x}</option>)}
                             {form.busRoute && !facOpts.busRoutes.includes(form.busRoute) && <option value={form.busRoute}>{form.busRoute}</option>}
                           </select>
-                          {showCustom.busRoutes && (
+                          {canCustomize && showCustom.busRoutes && (
                             <div className="row" style={{ flexWrap: 'nowrap', marginTop: 4 }}>
                               <input className="input" style={{ padding: '5px 8px', fontSize: 12 }} placeholder="New Bus Route..." value={customDraft.busRoutes || ''} onChange={(e) => setCustomDraft((p) => ({ ...p, busRoutes: e.target.value }))} />
                               <button type="button" className="btn btn-sm btn-primary" onClick={() => addCustomOption('busRoutes', 'busRoute', 'facility')}>Add</button>
@@ -816,7 +817,7 @@ export function StudentAdmissionForm({ editingRecord, onSaved, onCancelEdit }) {
                             {facOpts.busVehicles.map((x) => <option key={x} value={x}>{x}</option>)}
                             {form.busVehicle && !facOpts.busVehicles.includes(form.busVehicle) && <option value={form.busVehicle}>{form.busVehicle}</option>}
                           </select>
-                          {showCustom.busVehicles && (
+                          {canCustomize && showCustom.busVehicles && (
                             <div className="row" style={{ flexWrap: 'nowrap', marginTop: 4 }}>
                               <input className="input" style={{ padding: '5px 8px', fontSize: 12 }} placeholder="New Bus No..." value={customDraft.busVehicles || ''} onChange={(e) => setCustomDraft((p) => ({ ...p, busVehicles: e.target.value }))} />
                               <button type="button" className="btn btn-sm btn-primary" onClick={() => addCustomOption('busVehicles', 'busVehicle', 'facility')}>Add</button>
@@ -832,7 +833,7 @@ export function StudentAdmissionForm({ editingRecord, onSaved, onCancelEdit }) {
                             {facOpts.busStops.map((x) => <option key={x} value={x}>{x}</option>)}
                             {form.busStop && !facOpts.busStops.includes(form.busStop) && <option value={form.busStop}>{form.busStop}</option>}
                           </select>
-                          {showCustom.busStops && (
+                          {canCustomize && showCustom.busStops && (
                             <div className="row" style={{ flexWrap: 'nowrap', marginTop: 4 }}>
                               <input className="input" style={{ padding: '5px 8px', fontSize: 12 }} placeholder="New Bus Stop..." value={customDraft.busStops || ''} onChange={(e) => setCustomDraft((p) => ({ ...p, busStops: e.target.value }))} />
                               <button type="button" className="btn btn-sm btn-primary" onClick={() => addCustomOption('busStops', 'busStop', 'facility')}>Add</button>

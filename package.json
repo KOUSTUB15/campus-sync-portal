@@ -1,6 +1,6 @@
 {
   "name": "campus-sync-portal",
-  "version": "18.0.0",
+  "version": "19.0.0",
   "private": true,
   "description": "6 Interconnected Zero-Demo-Data Multi-College React Campus Management Web Apps (Founder, Master, College, Teacher/HOD, Student, College Worker)",
   "workspaces": [
@@ -22,7 +22,8 @@
     "dev:worker": "npm --workspace=apps/worker-app run dev",
     "dev": "concurrently -n SYNC,FOUNDER,MASTER,COLLEGE,TEACHER,STUDENT,WORKER -c gray,white,magenta,blue,cyan,green,yellow \"npm run sync:server\" \"npm run dev:founder\" \"npm run dev:master\" \"npm run dev:college\" \"npm run dev:teacher\" \"npm run dev:student\" \"npm run dev:worker\"",
     "build:all": "node scripts/build-all.mjs",
-    "serve:all": "node scripts/serve-unified.mjs"
+    "serve:all": "node scripts/serve-unified.mjs",
+    "test": "node scripts/verify-portals.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

@@ -215,6 +215,21 @@ export const DEFAULT_FACILITY_OPTIONS = {
   requestCategories: ['Portal Feature / Option Update', 'Profile / Record Correction', 'Role / Access Permission', 'Hostel / Room / Mess Update', 'Vehicle / Bus Route Update', 'Building / Lab / Maintenance', 'Academic / Timetable Change', 'Fee / Certificate Correction', 'Other Request'],
   holidayLeaveTypes: ['Festival / Holiday Leave', 'Weekend Home Visit', 'Semester / Vacation Break', 'Family Function / Event', 'Medical / Emergency Leave', 'Academic / Competition Travel'],
   certificateTypes: ['Bonafide Certificate', 'Study Certificate', 'Transfer Certificate (TC)', 'Character / Conduct Certificate', 'No Objection Certificate (NOC)', 'Fee Paid / Structure Certificate', 'Internship / Industrial Visit Letter', 'Course Completion Certificate', 'Medium of Instruction Certificate', 'Provisional Degree Certificate'],
+  subjectTypes: ['Theory', 'Lab / Practical', 'Theory + Lab', 'Elective', 'Open Elective', 'Audit / Mandatory', 'Seminar / Project'],
+  creditOptions: ['1', '2', '3', '4', '5', '6', '0 (Audit)'],
+  bookCategories: ['Textbook', 'Reference', 'E-Journal', 'Competitive Exam', 'Research / Thesis', 'Magazine / Periodical'],
+  calendarCategories: ['Academic', 'Examination', 'Holiday', 'Cultural / Sports', 'Workshop / Seminar', 'Fee Deadline'],
+  financeTypes: ['Fee Receipt', 'Salary', 'Scholarship', 'Expense', 'Hostel Fee', 'Mess Fee', 'Bus Fee', 'Fine / Deposit'],
+  paymentModes: ['UPI', 'Bank Transfer / NEFT', 'Cash', 'Cheque / DD', 'Card / Online Portal'],
+  examTypes: ['Internal Assessment (IA)', 'Mid-Semester', 'End-Semester / University', 'Practical / Lab Viva', 'Supplementary / Backlog'],
+  priorityLevels: ['Normal', 'High', 'Urgent', 'Low'],
+  noticeAudiences: ['All Portals', 'Students Only', 'Teachers & HOD Only', 'College Office Only', 'College Workers Only'],
+  hostelCategories: ['Boys Hostel', 'Girls Hostel', 'PG / Senior Hostel', 'International Hostel', 'Staff Quarters'],
+  maintenanceIssues: ['Electrical / Lighting', 'Plumbing / Water', 'AC / Cooling / Fan', 'Furniture / Carpentry', 'Wi-Fi / Projector / IT', 'Sanitation / Painting', 'Civil / Structural'],
+  rulePriorities: ['Mandatory', 'High', 'Standard', 'Advisory'],
+  titles: ['MR.', 'MS.', 'MRS.', 'DR.', 'PROF.'],
+  genders: ['Male', 'Female', 'Other'],
+  bloodGroups: ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'],
 };
 
 export const DEFAULT_RULE_TEMPLATES = [
@@ -336,7 +351,7 @@ export const DEFAULT_ADMISSION_OPTIONS = {
 };
 
 export const EMPTY_DB = {
-  version: '18.0.0',
+  version: '19.0.0',
   initialized: false,
   masterSettings: {
     institutionName: '',
@@ -395,6 +410,7 @@ export const EMPTY_DB = {
   batches: [],
   libraryBooks: [],
   libraryIssues: [],
+  subjectCatalog: [],
   subjects: [],
   facultyMeetings: [],
   semesterCalendar: [],
@@ -745,7 +761,7 @@ export const DEFAULT_PLATFORM_SETTINGS = {
 };
 
 export const EMPTY_PLATFORM = {
-  version: '18.0.0',
+  version: '19.0.0',
   platformName: 'Campus Sync Platform',
   platformSettings: { ...DEFAULT_PLATFORM_SETTINGS },
   founderOptions: { ...DEFAULT_FOUNDER_OPTIONS },
