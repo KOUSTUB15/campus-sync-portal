@@ -43,6 +43,20 @@ const FACILITY_CUSTOM_FIELDS = [
   { key: 'requestCategories', label: 'Portal Update Request Categories' },
   { key: 'holidayLeaveTypes', label: 'Hostel Holiday Leave Types' },
   { key: 'certificateTypes', label: 'Student Certificate Types' },
+  { key: 'subjectTypes', label: 'Subject Types (Theory / Lab / Elective)' },
+  { key: 'creditOptions', label: 'Subject Credit Values' },
+  { key: 'bookCategories', label: 'Library Book Categories' },
+  { key: 'calendarCategories', label: 'Semester Calendar Categories' },
+  { key: 'financeTypes', label: 'Finance / Ledger Entry Types' },
+  { key: 'paymentModes', label: 'Fee / Payment Modes' },
+  { key: 'examTypes', label: 'Examination Types' },
+  { key: 'hostelCategories', label: 'Hostel Categories' },
+  { key: 'maintenanceIssues', label: 'Building Maintenance Issue Types' },
+  { key: 'rulePriorities', label: 'Rule Enforcement Priorities' },
+  { key: 'noticeAudiences', label: 'Global Notice Audiences' },
+  { key: 'titles', label: 'Name Titles (MR./MS./DR./PROF.)' },
+  { key: 'genders', label: 'Gender Options' },
+  { key: 'bloodGroups', label: 'Blood Group Options' },
 ];
 
 export default function CustomizationCenter() {

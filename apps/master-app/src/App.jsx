@@ -29,6 +29,7 @@ import Dashboard from './pages/Dashboard.jsx';
 import InstitutionSettings from './pages/InstitutionSettings.jsx';
 import CustomizationCenter from './pages/CustomizationCenter.jsx';
 import PeopleManager from './pages/PeopleManager.jsx';
+import SubjectMasterManager from './pages/SubjectMasterManager.jsx';
 import OfficeRolesManager from './pages/OfficeRolesManager.jsx';
 import WorkerRolesRulesManager from './pages/WorkerRolesRulesManager.jsx';
 import VehicleFleetManager from './pages/VehicleFleetManager.jsx';
@@ -65,6 +66,7 @@ function MasterWorkspace() {
         { id: 'settings', label: 'Institution, Logo & Field', icon: Sliders },
         { id: 'customization', label: 'Customization Center', icon: Wrench },
         { id: 'people', label: 'Students, Teachers & Workers', icon: Users, badge: db.users.length },
+        { id: 'subjects_master', label: 'Subjects & Allotment', icon: BookOpen, badge: (db.subjectCatalog || []).length },
         { id: 'roles', label: 'Office & Teacher Roles', icon: Briefcase, badge: (db.officeRoles || []).length + (db.teacherRoles || []).length },
         { id: 'worker_mgmt', label: 'College Workers & Rules', icon: HardHat, badge: (db.collegeWorkers || []).length },
         { id: 'vehicles', label: 'Vehicles & Maintenance', icon: Bus, badge: (db.vehicles || []).length },
@@ -91,6 +93,7 @@ function MasterWorkspace() {
       {tab === 'settings' && <InstitutionSettings onNavigate={setTab} />}
       {tab === 'customization' && <CustomizationCenter />}
       {tab === 'people' && <PeopleManager />}
+      {tab === 'subjects_master' && <SubjectMasterManager />}
       {tab === 'roles' && <OfficeRolesManager />}
       {tab === 'worker_mgmt' && <WorkerRolesRulesManager />}
       {tab === 'vehicles' && <VehicleFleetManager />}

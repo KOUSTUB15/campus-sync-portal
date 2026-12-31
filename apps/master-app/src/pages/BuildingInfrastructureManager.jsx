@@ -18,6 +18,8 @@ import {
   PageHeader,
   StatCard,
   EmptyState,
+  CustomizableSelect,
+  UniversalExcelBar,
 } from '@campus/shared-core';
 
 export default function BuildingInfrastructureManager() {
@@ -357,6 +359,66 @@ export default function BuildingInfrastructureManager() {
       {/* ==================== TAB 1: HOSTEL BUILDINGS & ROOMS ==================== */}
       {subTab === 'hostels' && (
         <div className="stack">
+          <UniversalExcelBar
+            title="Hostel Rooms — Bulk Excel Import & Export"
+            fileBaseName="Hostel-Rooms"
+            sheetName="Hostel_Rooms"
+            columns={[
+              { key: 'hostelName', label: 'Hostel Building Name', required: true, sample: hostels[0]?.name || 'Boys Hostel — Block A', aliases: ['hostel', 'block'] },
+              { key: 'roomNo', label: 'Room No', required: true, sample: 'A-101', aliases: ['room'] },
+              { key: 'floor', label: 'Floor', sample: '1st Floor' },
+              { key: 'roomType', label: 'Room Type', sample: 'Double Sharing', aliases: ['type'] },
+              { key: 'capacity', label: 'Bed Capacity', sample: '2', aliases: ['beds'] },
+              { key: 'annualFee', label: 'Annual Room Fee', sample: '45000', aliases: ['fee'] },
+              { key: 'amenities', label: 'Room Features', sample: 'Attached Bath, Fan, Table' },
+            ]}
+            exportRows={hostelRooms.map((r) => ({
+              'Hostel Building Name': r.hostelName,
+              'Room No': r.roomNo,
+              'Floor': r.floor,
+              'Room Type': r.roomType,
+              'Bed Capacity': r.capacity,
+              'Annual Room Fee': r.annualFee || 0,
+              'Room Features': r.amenities || '',
+            }))}
+            onImportRows={(rows) => {
+              updateDb((prev) => {
+                const nextHostels = [...(prev.hostelBuildings || [])];
+                const nextRooms = [...(prev.hostelRooms || [])];
+                const prevFac = getFacilityOptions(prev);
+                const nextBlocks = [...prevFac.hostelBlocks];
+                rows.forEach((r, idx) => {
+                  const hName = String(r.hostelName || '').trim();
+                  const rmNo = String(r.roomNo || '').trim().toUpperCase();
+                  if (!hName || !rmNo) return;
+                  let h = nextHostels.find((x) => x.name.toLowerCase() === hName.toLowerCase());
+                  if (!h) {
+                    h = { id: `HST-${Date.now().toString().slice(-4)}-${idx}`, name: hName, code: hName.slice(0, 5).toUpperCase().replace(/[^A-Z0-9]/g, ''), category: 'Boys Hostel', floors: 3, wardenId: '', wardenName: '', wardenPhone: '', amenities: ['Wi-Fi'], status: 'Active', notes: '' };
+                    nextHostels.unshift(h);
+                  }
+                  if (!nextBlocks.includes(h.name)) nextBlocks.push(h.name);
+                  nextRooms.unshift({
+                    id: `HRM-${Date.now().toString().slice(-4)}-${idx}`,
+                    hostelId: h.id,
+                    hostelName: h.name,
+                    roomNo: rmNo,
+                    floor: String(r.floor || '1st Floor').trim(),
+                    roomType: String(r.roomType || 'Double Sharing').trim(),
+                    capacity: Math.max(1, Number(r.capacity) || 2),
+                    annualFee: Number(r.annualFee) || 0,
+                    amenities: String(r.amenities || '').trim(),
+                    status: 'Available',
+                  });
+                });
+                return {
+                  ...prev,
+                  hostelBuildings: nextHostels,
+                  hostelRooms: nextRooms,
+                  masterSettings: { ...prev.masterSettings, facilityOptions: { ...prevFac, hostelBlocks: nextBlocks } },
+                };
+              }, `Imported ${rows.length} hostel room(s)!`);
+            }}
+          />
           <div className="grid-2">
             {/* Add / Edit Hostel Building */}
             <form className="card stack" onSubmit={saveHostel}>
@@ -367,12 +429,13 @@ export default function BuildingInfrastructureManager() {
               <div className="grid-2">
                 <div className="field"><label>Hostel Name *</label><input className="input" placeholder="e.g. Vivekananda Boys Hostel" value={hForm.name} onChange={(e) => setHForm({ ...hForm, name: e.target.value })} required /></div>
                 <div className="field"><label>Short Code</label><input className="input" placeholder="e.g. VBH-A" value={hForm.code} onChange={(e) => setHForm({ ...hForm, code: e.target.value })} /></div>
-                <div className="field">
-                  <label>Hostel Category</label>
-                  <select className="select" value={hForm.category} onChange={(e) => setHForm({ ...hForm, category: e.target.value })}>
-                    <option>Boys Hostel</option><option>Girls Hostel</option><option>PG / Senior Hostel</option><option>International Hostel</option><option>Staff Quarters</option>
-                  </select>
-                </div>
+                <CustomizableSelect
+                  label="Hostel Category"
+                  group="facility"
+                  listKey="hostelCategories"
+                  value={hForm.category}
+                  onChange={(val) => setHForm((p) => ({ ...p, category: val }))}
+                />
                 <div className="field"><label>Total Floors</label><input type="number" min="1" className="input" value={hForm.floors} onChange={(e) => setHForm({ ...hForm, floors: e.target.value })} /></div>
                 <div className="field">
                   <label>Assigned Warden / Hostel Head</label>
@@ -415,12 +478,13 @@ export default function BuildingInfrastructureManager() {
                   </div>
                   <div className="field"><label>Room No. *</label><input className="input" placeholder="e.g. A-101, G-204" value={rmForm.roomNo} onChange={(e) => setRmForm({ ...rmForm, roomNo: e.target.value })} required /></div>
                   <div className="field"><label>Floor</label><input className="input" placeholder="e.g. 1st Floor" value={rmForm.floor} onChange={(e) => setRmForm({ ...rmForm, floor: e.target.value })} /></div>
-                  <div className="field">
-                    <label>Room Type</label>
-                    <select className="select" value={rmForm.roomType} onChange={(e) => setRmForm({ ...rmForm, roomType: e.target.value })}>
-                      {facOpts.hostelRoomTypes.map((t) => <option key={t} value={t}>{t}</option>)}
-                    </select>
-                  </div>
+                  <CustomizableSelect
+                    label="Room Type"
+                    group="facility"
+                    listKey="hostelRoomTypes"
+                    value={rmForm.roomType}
+                    onChange={(val) => setRmForm((p) => ({ ...p, roomType: val }))}
+                  />
                   <div className="field"><label>Bed Capacity</label><input type="number" min="1" className="input" value={rmForm.capacity} onChange={(e) => setRmForm({ ...rmForm, capacity: e.target.value })} /></div>
                   <div className="field"><label>Annual Room Fee (₹)</label><input type="number" className="input" placeholder="e.g. 45000" value={rmForm.annualFee} onChange={(e) => setRmForm({ ...rmForm, annualFee: e.target.value })} /></div>
                 </div>
@@ -628,6 +692,64 @@ export default function BuildingInfrastructureManager() {
       {/* ==================== TAB 3: COLLEGE ACADEMIC BUILDINGS (DEPARTMENT-WISE) ==================== */}
       {subTab === 'academic' && (
         <div className="stack">
+          <UniversalExcelBar
+            title="College Buildings, Classrooms & Labs — Bulk Excel Import & Export"
+            fileBaseName="College-Buildings-Rooms"
+            sheetName="Classrooms_Labs"
+            columns={[
+              { key: 'buildingName', label: 'Building Name', required: true, sample: collegeBuildings[0]?.name || 'CSE Academic Block', aliases: ['building', 'block'] },
+              { key: 'roomNo', label: 'Room / Lab No', required: true, sample: 'CS-201', aliases: ['room', 'code'] },
+              { key: 'name', label: 'Room / Lab Name', sample: 'AI & ML Lab', aliases: ['title'] },
+              { key: 'spaceType', label: 'Space Type', sample: 'Practical / Computer Lab', aliases: ['type'] },
+              { key: 'dept', label: terms.deptLabel, sample: db.departments[0]?.code || 'CSE', aliases: ['department'] },
+              { key: 'floor', label: 'Floor', sample: '2nd Floor' },
+              { key: 'capacity', label: 'Capacity', sample: '60', aliases: ['seats'] },
+              { key: 'equipment', label: 'Equipment', sample: 'Projector, 40 PCs' },
+            ]}
+            exportRows={buildingRooms.map((sp) => ({
+              'Building Name': sp.buildingName,
+              'Room / Lab No': sp.roomNo,
+              'Room / Lab Name': sp.name,
+              'Space Type': sp.spaceType,
+              [terms.deptLabel]: sp.dept || 'Shared',
+              'Floor': sp.floor,
+              'Capacity': sp.capacity,
+              'Equipment': sp.equipment || '',
+            }))}
+            onImportRows={(rows) => {
+              updateDb((prev) => {
+                const nextBlds = [...(prev.collegeBuildings || [])];
+                const nextSpaces = [...(prev.buildingRooms || [])];
+                rows.forEach((r, idx) => {
+                  const bName = String(r.buildingName || '').trim();
+                  const rmNo = String(r.roomNo || '').trim().toUpperCase();
+                  if (!bName || !rmNo) return;
+                  const dept = String(r.dept || '').trim().toUpperCase();
+                  let b = nextBlds.find((x) => x.name.toLowerCase() === bName.toLowerCase());
+                  if (!b) {
+                    b = { id: `BLD-${Date.now().toString().slice(-4)}-${idx}`, name: bName, code: bName.slice(0, 5).toUpperCase().replace(/[^A-Z0-9]/g, ''), buildingType: 'Academic Block', departments: dept ? [dept] : [], floors: 3, inchargeName: '', amenities: ['Wi-Fi'], status: 'Operational', notes: '' };
+                    nextBlds.unshift(b);
+                  } else if (dept && !(b.departments || []).includes(dept)) {
+                    b.departments = [...(b.departments || []), dept];
+                  }
+                  nextSpaces.unshift({
+                    id: `SPC-${Date.now().toString().slice(-4)}-${idx}`,
+                    buildingId: b.id,
+                    buildingName: b.name,
+                    roomNo: rmNo,
+                    name: String(r.name || `${r.spaceType || 'Classroom'} ${rmNo}`).trim(),
+                    spaceType: String(r.spaceType || 'Classroom').trim(),
+                    dept,
+                    floor: String(r.floor || 'Ground Floor').trim(),
+                    capacity: Number(r.capacity) || 40,
+                    equipment: String(r.equipment || '').trim(),
+                    status: 'Active',
+                  });
+                });
+                return { ...prev, collegeBuildings: nextBlds, buildingRooms: nextSpaces };
+              }, `Imported ${rows.length} building classroom/lab space(s)!`);
+            }}
+          />
           <div className="grid-2">
             <form className="card stack" onSubmit={saveAcadBuilding}>
               <div className="card-header" style={{ marginBottom: 0 }}>
@@ -786,12 +908,13 @@ export default function BuildingInfrastructureManager() {
                 </datalist>
               </div>
               <div className="field"><label>Room / Floor / Area</label><input className="input" placeholder="e.g. Room A-204 / Kitchen / Lab 2" value={bmForm.roomOrArea} onChange={(e) => setBmForm({ ...bmForm, roomOrArea: e.target.value })} /></div>
-              <div className="field">
-                <label>Issue Type</label>
-                <select className="select" value={bmForm.issueType} onChange={(e) => setBmForm({ ...bmForm, issueType: e.target.value })}>
-                  <option>Electrical / Lighting</option><option>Plumbing / Water</option><option>AC / Cooling / Fan</option><option>Furniture / Carpentry</option><option>Wi-Fi / Projector / IT</option><option>Sanitation / Painting</option><option>Civil / Structural</option>
-                </select>
-              </div>
+              <CustomizableSelect
+                label="Issue Type"
+                group="facility"
+                listKey="maintenanceIssues"
+                value={bmForm.issueType}
+                onChange={(val) => setBmForm((p) => ({ ...p, issueType: val }))}
+              />
               <div className="field">
                 <label>Priority</label>
                 <select className="select" value={bmForm.priority} onChange={(e) => setBmForm({ ...bmForm, priority: e.target.value })}>

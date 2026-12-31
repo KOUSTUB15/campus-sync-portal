@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { FileText, Download, Printer, Eye, Search, Users, GraduationCap, HardHat, Filter } from 'lucide-react';
+import { FileText, FileSpreadsheet, Download, Printer, Eye, Search, Users, GraduationCap, HardHat, Filter } from 'lucide-react';
 import {
   useCampusStore,
   getTerminology,
@@ -11,6 +11,7 @@ import {
   EmptyState,
   Modal,
   exportToCSV,
+  exportDataToExcel,
   escapeHtml,
 } from '@campus/shared-core';
 
@@ -181,6 +182,27 @@ export default function ReportsManager() {
     );
   };
 
+
+  const handleExportExcel = () => {
+    if (!rows.length) return;
+    exportDataToExcel(
+      `${reportType}-report-${new Date().toISOString().slice(0, 10)}.xlsx`,
+      rows.map((r, idx) => ({
+        'Sl No': idx + 1,
+        'ID': r.id,
+        'Name': r.name,
+        [reportType === 'collegeWorkers' ? 'Assigned Unit' : terms.deptLabel]: r.dept,
+        [reportMeta.col4]: r.termOrDesig,
+        [reportMeta.col5]: r.meta,
+        'Contact': r.contact,
+        'Email': r.email,
+        [reportMeta.col7]: r.feeOrPay,
+        'Status': r.status,
+      })),
+      reportMeta.title.slice(0, 30)
+    );
+  };
+
   const buildReportHtml = () => {
     const inst = db.masterSettings.institutionName || 'Campus Institution';
     const generatedOn = new Date().toLocaleString();
@@ -274,8 +296,11 @@ export default function ReportsManager() {
         subtitle="Filter Students (including Hostel/Mess/Bus allotments), Teachers, Office Workers, College Workers, or Consolidated Employees, export CSV, or open formatted A4 PDF View."
         actions={
           <div className="report-toolbar">
+            <button type="button" className="btn btn-sm btn-success" disabled={!rows.length} onClick={handleExportExcel}>
+              <FileSpreadsheet size={14} /> Export Excel (.xlsx)
+            </button>
             <button type="button" className="btn btn-sm" disabled={!rows.length} onClick={handleExportCsv}>
-              <Download size={14} /> Export CSV
+              <Download size={14} /> CSV
             </button>
             <button type="button" className="btn btn-sm btn-primary" disabled={!rows.length} onClick={() => setPdfPreviewOpen(true)}>
               <Eye size={14} /> PDF View

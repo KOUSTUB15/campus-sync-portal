@@ -25,6 +25,8 @@ import {
   PageHeader,
   StatCard,
   EmptyState,
+  CustomizableSelect,
+  UniversalExcelBar,
 } from '@campus/shared-core';
 
 export default function WorkerRolesRulesManager() {
@@ -364,6 +366,42 @@ export default function WorkerRolesRulesManager() {
       {/* TAB 2: RULES & POLICIES (HOSTEL, MESS, BUS DRIVER, AMBULANCE, GENERAL) */}
       {subTab === 'rules' && (
         <div className="stack">
+          <UniversalExcelBar
+            title="Hostel, Mess, Bus & Ambulance Rules — Bulk Excel Import & Export"
+            fileBaseName="Campus-Facility-Rules"
+            sheetName="Facility_Rules"
+            columns={[
+              { key: 'domain', label: 'Rule Domain', required: true, sample: 'Hostel Rules', aliases: ['category'] },
+              { key: 'title', label: 'Rule Title', required: true, sample: 'Evening Curfew & Roll Call', aliases: ['rule', 'name'] },
+              { key: 'priority', label: 'Priority', sample: 'Mandatory' },
+              { key: 'applicableRoles', label: 'Applicable Roles (comma separated)', sample: 'Hostel Warden, Hostel Head', aliases: ['roles'] },
+              { key: 'description', label: 'Rule Description', required: true, sample: 'All residents must report by 9:00 PM.' },
+            ]}
+            exportRows={rulesList.map((r) => ({
+              'Rule Domain': r.domain,
+              'Rule Title': r.title,
+              'Priority': r.priority,
+              'Applicable Roles': (r.applicableRoles || []).join(', '),
+              'Rule Description': r.description,
+              'Active': r.isActive !== false ? 'Yes' : 'Paused',
+            }))}
+            onImportRows={(rows) => {
+              updateDb((prev) => {
+                const additions = rows.map((r, idx) => ({
+                  id: `RULE-${Date.now().toString().slice(-4)}-${idx}`,
+                  domain: String(r.domain || 'General Worker Rules').trim(),
+                  title: String(r.title || '').trim(),
+                  priority: String(r.priority || 'Mandatory').trim(),
+                  applicableRoles: String(r.applicableRoles || '').split(/[,;]+/).map((x) => x.trim()).filter(Boolean),
+                  description: String(r.description || '').trim(),
+                  isActive: true,
+                  updatedBy: currentUser?.name || 'Master Admin',
+                  updatedAt: new Date().toISOString().slice(0, 10),
+                })).filter((x) => x.title && x.description);
+                return { ...prev, facilityRules: [...additions, ...(prev.facilityRules || [])] };
+              }, `Imported ${rows.length} rule(s) across portals!`);
+            }}
+          />
           <form className="card stack" onSubmit={saveRule}>
             <div className="card-header" style={{ marginBottom: 0 }}>
               <div className="row">
@@ -374,22 +412,24 @@ export default function WorkerRolesRulesManager() {
             </div>
 
             <div className="grid-3">
-              <div className="field">
-                <label>Rule Category / Domain (Customizable)</label>
-                <select className="select" value={ruleForm.domain} onChange={(e) => setRuleForm({ ...ruleForm, domain: e.target.value })}>
-                  {facOpts.ruleDomains.map((d) => <option key={d} value={d}>{d}</option>)}
-                </select>
-              </div>
+              <CustomizableSelect
+                label="Rule Category / Domain"
+                group="facility"
+                listKey="ruleDomains"
+                value={ruleForm.domain}
+                onChange={(val) => setRuleForm((p) => ({ ...p, domain: val }))}
+              />
               <div className="field">
                 <label>Rule Title *</label>
                 <input className="input" placeholder="e.g. Curfew Timing / Bus Speed Limit / Meal Headcount Cutoff" value={ruleForm.title} onChange={(e) => setRuleForm({ ...ruleForm, title: e.target.value })} required />
               </div>
-              <div className="field">
-                <label>Enforcement Priority</label>
-                <select className="select" value={ruleForm.priority} onChange={(e) => setRuleForm({ ...ruleForm, priority: e.target.value })}>
-                  <option>Mandatory</option><option>High</option><option>Standard</option><option>Advisory</option>
-                </select>
-              </div>
+              <CustomizableSelect
+                label="Enforcement Priority"
+                group="facility"
+                listKey="rulePriorities"
+                value={ruleForm.priority}
+                onChange={(val) => setRuleForm((p) => ({ ...p, priority: val }))}
+              />
             </div>
 
             <div className="field">

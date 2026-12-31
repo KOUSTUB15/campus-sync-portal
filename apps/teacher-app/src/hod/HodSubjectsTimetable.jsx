@@ -1,17 +1,22 @@
 import React, { useState } from 'react';
 import { Plus, Edit3, Trash2, RefreshCw } from 'lucide-react';
-import { useCampusStore, getTerminology, PageHeader, EmptyState } from '@campus/shared-core';
+import { useCampusStore, getTerminology, getFacilityOptions, PageHeader, EmptyState, CustomizableSelect, UniversalExcelBar } from '@campus/shared-core';
 
 export default function HodSubjectsTimetable() {
-  const { db, updateDb, currentUser } = useCampusStore();
+  const { db, updateDb, currentUser, showToast } = useCampusStore();
   const terms = getTerminology(db);
+  const facOpts = getFacilityOptions(db);
   const [subTab, setSubTab] = useState('subjects');
 
   const defaultSem = db.masterSettings.activeSemester || db.masterSettings.semesters[0] || '1st Sem';
   const deptTeachers = db.teachers.filter((t) => !currentUser.dept || t.dept === currentUser.dept || currentUser.dept === 'General');
   const allTeachers = deptTeachers.length ? deptTeachers : db.teachers;
 
-  const emptySub = { code: '', name: '', dept: currentUser.dept || '', semester: defaultSem, type: 'Theory', credits: 4, facultyId: '' };
+  const defaultDept = currentUser.dept && db.departments.some((d) => d.code === currentUser.dept)
+    ? currentUser.dept
+    : (db.departments[0]?.code || currentUser.dept || '');
+  const catalog = db.subjectCatalog || [];
+  const emptySub = { catalogId: '', code: '', name: '', dept: defaultDept, semester: defaultSem, type: facOpts.subjectTypes[0] || 'Theory', credits: facOpts.creditOptions[3] || '4', facultyId: '', batchId: '' };
   const [sForm, setSForm] = useState(emptySub);
   const [editSubId, setEditSubId] = useState(null);
 
@@ -29,22 +34,75 @@ export default function HodSubjectsTimetable() {
     replacementReason: '',
   });
 
+  const handleSelectCatalog = (catalogId) => {
+    const picked = catalog.find((c) => c.id === catalogId);
+    if (!picked) {
+      setSForm((p) => ({ ...p, catalogId: '', code: '', name: '' }));
+      return;
+    }
+    setSForm((p) => ({
+      ...p,
+      catalogId: picked.id,
+      code: picked.code,
+      name: picked.name,
+      dept: picked.dept || p.dept,
+      semester: picked.semester || p.semester,
+      type: picked.type || p.type,
+      credits: String(picked.credits || p.credits),
+    }));
+  };
+
   const saveSubject = (e) => {
     e.preventDefault();
+    if (!sForm.code.trim() || !sForm.name.trim()) {
+      showToast(`Select a ${terms.subjectLabel} from Master ${terms.subjectLabel} Catalog first.`, 'error');
+      return;
+    }
     const fac = db.teachers.find((t) => t.id === sForm.facultyId);
+    const bat = (db.batches || []).find((b) => b.id === sForm.batchId);
     const rec = {
       id: editSubId || `SUB-${Date.now().toString().slice(-4)}`,
       ...sForm,
       code: sForm.code.trim().toUpperCase(),
-      credits: Number(sForm.credits) || 3,
+      credits: Number(String(sForm.credits || '4').replace(/[^0-9.]/g, '')) || 3,
       facultyName: fac ? fac.name : 'Unassigned',
+      batchName: bat ? bat.name : '',
     };
     updateDb((prev) => ({
       ...prev,
       subjects: editSubId ? prev.subjects.map((x) => (x.id === editSubId ? rec : x)) : [rec, ...prev.subjects],
-    }), editSubId ? `${terms.subjectLabel} / Faculty allotment updated!` : `${terms.subjectLabel} added & allotted to Faculty!`);
-    setSForm(emptySub);
+    }), editSubId ? `${terms.subjectLabel} / Faculty allotment updated!` : `${terms.subjectLabel} allotted to Faculty!`);
+    setSForm({ ...emptySub, dept: sForm.dept, semester: sForm.semester });
     setEditSubId(null);
+  };
+
+  const handleImportHodAllotments = (rows) => {
+    updateDb((prev) => {
+      const nextSubs = [...(prev.subjects || [])];
+      const catList = prev.subjectCatalog || [];
+      rows.forEach((r, idx) => {
+        const code = String(r.code || '').trim().toUpperCase();
+        if (!code) return;
+        const cat = catList.find((c) => c.code.toUpperCase() === code);
+        const fRef = String(r.facultyRef || '').trim().toLowerCase();
+        const fac = fRef ? (prev.teachers || []).find((t) => (t.email || '').toLowerCase() === fRef || (t.id || '').toLowerCase() === fRef || (t.name || '').toLowerCase().includes(fRef)) : null;
+        nextSubs.unshift({
+          id: `SUB-${Date.now().toString().slice(-4)}-${idx}`,
+          catalogId: cat?.id || '',
+          code,
+          name: String(r.name || cat?.name || code).trim(),
+          dept: String(r.dept || cat?.dept || defaultDept).trim().toUpperCase(),
+          semester: String(r.semester || cat?.semester || defaultSem).trim(),
+          type: String(r.type || cat?.type || 'Theory').trim(),
+          credits: Number(String(r.credits || cat?.credits || '4').replace(/[^0-9.]/g, '')) || 3,
+          facultyId: fac ? fac.id : '',
+          facultyName: fac ? fac.name : 'Unassigned',
+          batchId: '',
+          batchName: '',
+        });
+      });
+      return { ...prev, subjects: nextSubs };
+    }, `Imported ${rows.length} ${terms.subjectLabel} allotment(s)!`);
   };
 
   const replaceFacultyOnSubject = (subId, newFacId) => {
@@ -137,27 +195,78 @@ export default function HodSubjectsTimetable() {
 
       {subTab === 'subjects' && (
         <div className="stack">
+          <UniversalExcelBar
+            title={`HOD ${terms.subjectLabel} Allotments — Excel Import & Export`}
+            fileBaseName={`HOD-${terms.subjectLabel}-Allotments`}
+            sheetName="Subject_Allotments"
+            columns={[
+              { key: 'code', label: 'Subject Code', required: true, sample: catalog[0]?.code || 'BCS601', aliases: ['coursecode'] },
+              { key: 'name', label: 'Subject Name', sample: catalog[0]?.name || 'Cloud Computing', aliases: ['subject'] },
+              { key: 'dept', label: terms.deptLabel, required: true, sample: defaultDept || 'CSE', aliases: ['department'] },
+              { key: 'semester', label: terms.termLabel, required: true, sample: defaultSem, aliases: ['sem', 'term'] },
+              { key: 'type', label: 'Subject Type', sample: 'Theory' },
+              { key: 'credits', label: 'Credits', sample: '4' },
+              { key: 'facultyRef', label: 'Faculty Email / Name / ID', sample: allTeachers[0]?.email || 'faculty@college.edu.in', aliases: ['faculty', 'teacher'] },
+            ]}
+            exportRows={db.subjects.map((s) => ({
+              'Subject Code': s.code,
+              'Subject Name': s.name,
+              [terms.deptLabel]: s.dept,
+              [terms.termLabel]: s.semester,
+              'Subject Type': s.type,
+              'Credits': s.credits || '',
+              'Allotted Faculty': s.facultyName,
+            }))}
+            onImportRows={handleImportHodAllotments}
+          />
+
           <form className="card stack" onSubmit={saveSubject}>
-            <div className="card-title">{editSubId ? `Edit ${terms.subjectLabel}` : `Add ${terms.subjectLabel} & Allot Faculty`}</div>
+            <div className="card-title">{editSubId ? `Edit ${terms.subjectLabel} Allotment` : `Allot ${terms.subjectLabel} to Faculty (Select Every Option)`}</div>
+            {catalog.length === 0 && (
+              <div className="alert-panel alert-warning">
+                No {terms.subjectLabel.toLowerCase()}s added in Master Portal yet. Ask Master Portal to add {terms.subjectLabel.toLowerCase()}s in <strong>Subjects &amp; Allotment</strong> first so they appear in the dropdown below.
+              </div>
+            )}
             <div className="grid-3">
-              <input className="input" placeholder="Code (e.g. BCS501 / MED101)" value={sForm.code} onChange={(e) => setSForm({ ...sForm, code: e.target.value })} required />
-              <input className="input" placeholder={`${terms.subjectLabel} Name`} value={sForm.name} onChange={(e) => setSForm({ ...sForm, name: e.target.value })} required />
-              <input className="input" placeholder={terms.deptLabel} value={sForm.dept} onChange={(e) => setSForm({ ...sForm, dept: e.target.value })} required />
-              <select className="select" value={sForm.semester} onChange={(e) => setSForm({ ...sForm, semester: e.target.value })}>
-                {db.masterSettings.semesters.map((s) => <option key={s}>{s}</option>)}
-              </select>
-              <select className="select" value={sForm.type} onChange={(e) => setSForm({ ...sForm, type: e.target.value })}>
-                <option value="Theory">Theory</option>
-                <option value={terms.practicalLabel}>{terms.practicalLabel}</option>
-                <option value={`Theory + ${terms.practicalLabel}`}>Theory + {terms.practicalLabel}</option>
-              </select>
-              <select className="select" value={sForm.facultyId} onChange={(e) => setSForm({ ...sForm, facultyId: e.target.value })}>
-                <option value="">Select Faculty...</option>
-                {allTeachers.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.roles?.join(' + ') || t.designation})</option>)}
-              </select>
+              <CustomizableSelect label={terms.deptLabel} group="departments" value={sForm.dept} onChange={(val) => setSForm((p) => ({ ...p, dept: val, catalogId: '', code: '', name: '' }))} required allowEmpty />
+              <CustomizableSelect label={terms.termLabel} group="semesters" value={sForm.semester} onChange={(val) => setSForm((p) => ({ ...p, semester: val, catalogId: '', code: '', name: '' }))} required />
+              <div className="field">
+                <label>Select {terms.subjectLabel} (From Master Catalog) *</label>
+                <select className="select" value={sForm.catalogId} onChange={(e) => handleSelectCatalog(e.target.value)} required={!editSubId}>
+                  <option value="">Select {terms.subjectLabel}...</option>
+                  {catalog
+                    .filter((c) => (!sForm.dept || c.dept === sForm.dept) && (!sForm.semester || c.semester === sForm.semester))
+                    .map((c) => <option key={c.id} value={c.id}>{c.code} — {c.name} ({c.type} • {c.credits} cr)</option>)}
+                  {catalog.some((c) => (sForm.dept && c.dept !== sForm.dept) || (sForm.semester && c.semester !== sForm.semester)) && (
+                    <optgroup label={`All Other ${terms.subjectLabel}s in Master Catalog`}>
+                      {catalog
+                        .filter((c) => (sForm.dept && c.dept !== sForm.dept) || (sForm.semester && c.semester !== sForm.semester))
+                        .map((c) => <option key={c.id} value={c.id}>{c.code} — {c.name} ({c.dept} • {c.semester})</option>)}
+                    </optgroup>
+                  )}
+                </select>
+              </div>
+              <CustomizableSelect label={`${terms.subjectLabel} Type`} group="facility" listKey="subjectTypes" value={sForm.type} onChange={(val) => setSForm((p) => ({ ...p, type: val }))} />
+              <CustomizableSelect label="Credits" group="facility" listKey="creditOptions" value={String(sForm.credits)} onChange={(val) => setSForm((p) => ({ ...p, credits: val }))} />
+              <div className="field">
+                <label>Select Faculty *</label>
+                <select className="select" value={sForm.facultyId} onChange={(e) => setSForm({ ...sForm, facultyId: e.target.value })} required>
+                  <option value="">Select Faculty...</option>
+                  {allTeachers.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.roles?.join(' + ') || t.designation})</option>)}
+                </select>
+              </div>
+              <div className="field">
+                <label>Select Batch / Section (Optional)</label>
+                <select className="select" value={sForm.batchId || ''} onChange={(e) => setSForm({ ...sForm, batchId: e.target.value })}>
+                  <option value="">All Students</option>
+                  {(db.batches || [])
+                    .filter((b) => (!sForm.dept || b.dept === sForm.dept) && (!sForm.semester || b.semester === sForm.semester))
+                    .map((b) => <option key={b.id} value={b.id}>{b.name} ({b.batchType})</option>)}
+                </select>
+              </div>
             </div>
             <div className="row">
-              <button className="btn btn-primary" type="submit"><Plus size={15} /> {editSubId ? 'Update' : `Add & Allot ${terms.subjectLabel}`}</button>
+              <button className="btn btn-primary" type="submit"><Plus size={15} /> {editSubId ? 'Update Allotment' : `Allot ${terms.subjectLabel} to Faculty`}</button>
               {editSubId && <button type="button" className="btn" onClick={() => { setEditSubId(null); setSForm(emptySub); }}>Cancel</button>}
             </div>
           </form>
@@ -202,7 +311,7 @@ export default function HodSubjectsTimetable() {
             <div className="row" style={{ justifyContent: 'space-between' }}>
               <div className="card-title">Customize Rows (Time Slots), Columns (Days) &amp; Batch Schedule</div>
               <div className="row">
-                <input className="input" style={{ width: 130 }} placeholder={terms.deptLabel} value={ttDept} onChange={(e) => setTtDept(e.target.value)} />
+                <select className="select" style={{ width: 150 }} value={ttDept} onChange={(e) => setTtDept(e.target.value)}><option value="">All {terms.deptLabel}s</option>{(db.departments || []).map((d) => <option key={d.id} value={d.code}>{d.code}</option>)}</select>
                 <select className="select" style={{ width: 145 }} value={ttSem} onChange={(e) => setTtSem(e.target.value)}>
                   {db.masterSettings.semesters.map((s) => <option key={s}>{s}</option>)}
                 </select>

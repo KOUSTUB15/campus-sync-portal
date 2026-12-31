@@ -7,6 +7,7 @@ import {
   PageHeader,
   EmptyState,
   FileUploadButton,
+  UniversalExcelBar,
 } from '@campus/shared-core';
 
 export default function InstitutionSettings({ onNavigate }) {
@@ -283,7 +284,34 @@ export default function InstitutionSettings({ onNavigate }) {
       </form>
 
       <div className="card stack">
-        <div className="card-title">{terms.deptLabel}s / Streams (Used across all 5 portals)</div>
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <div className="card-title">{terms.deptLabel}s / Streams (Used across all 5 portals)</div>
+          <UniversalExcelBar
+            compact
+            title={`${terms.deptLabel}s`}
+            fileBaseName={`${terms.deptLabel}s`}
+            sheetName="Departments"
+            columns={[
+              { key: 'code', label: 'Code', required: true, sample: 'CSE', aliases: ['deptcode', 'shortcode'] },
+              { key: 'name', label: `Full ${terms.deptLabel} Name`, required: true, sample: 'Computer Science & Engineering', aliases: ['department', 'title'] },
+            ]}
+            exportRows={db.departments.map((d) => ({ Code: d.code, [`Full ${terms.deptLabel} Name`]: d.name }))}
+            onImportRows={(rows) => {
+              updateDb((prev) => {
+                const curr = [...(prev.departments || [])];
+                rows.forEach((r, idx) => {
+                  const code = String(r.code || '').trim().toUpperCase();
+                  const name = String(r.name || '').trim();
+                  if (!code || !name) return;
+                  if (!curr.some((d) => d.code.toUpperCase() === code)) {
+                    curr.push({ id: `DEPT-${Date.now().toString().slice(-4)}-${idx}`, code, name });
+                  }
+                });
+                return { ...prev, departments: curr };
+              }, `Imported ${rows.length} ${terms.deptLabel}(s)!`);
+            }}
+          />
+        </div>
         <form className="grid-3" onSubmit={saveDept}>
           <input className="input" placeholder="Code (e.g. CSE / MBBS / LLB / MBA)" value={deptForm.code} onChange={(e) => setDeptForm({ ...deptForm, code: e.target.value })} required />
           <input className="input" placeholder={`Full ${terms.deptLabel} Name`} value={deptForm.name} onChange={(e) => setDeptForm({ ...deptForm, name: e.target.value })} required />
