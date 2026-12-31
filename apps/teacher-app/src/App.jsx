@@ -90,7 +90,7 @@ function TeacherWorkspace() {
       activeTab={activeTab}
       onTabChange={setTab}
     >
-      {allVisibleIds.length === 0 && activeTab !== 'profile' && (
+      {allVisibleIds.length === 0 && activeTab !== 'profile' && activeTab !== 'teacher_extras' && (
         <EmptyState title="No Teacher Portal Modules Allotted" message="Ask Master Portal to assign modules to your custom Teacher Role." />
       )}
       {activeTab === 'hod_subjects' && <HodSubjectsTimetable />}

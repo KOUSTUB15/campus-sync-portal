@@ -152,7 +152,7 @@ export default function TeacherHubExtras() {
                     <strong>{n.title}</strong>
                     <span className="badge badge-info">{n.dept || 'All'} • {n.semester || 'All'}</span>
                   </div>
-                  <div className="card-sub" style={{ marginTop: 4 }}>{n.body}</div>
+                  <div className="card-sub" style={{ marginTop: 4 }}>{n.body || n.message}</div>
                   <div className="card-sub" style={{ fontSize: 11, marginTop: 4 }}>By {n.postedBy} • {n.date}</div>
                 </div>
               ))

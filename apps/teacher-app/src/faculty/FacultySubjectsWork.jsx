@@ -69,7 +69,7 @@ export default function FacultySubjectsWork() {
 
   // Batches created by HOD for this subject's dept & semester
   const relevantBatches = (db.batches || []).filter(
-    (b) => b.semester === activeSub.semester && (!activeSub.dept || b.dept.toLowerCase() === activeSub.dept.toLowerCase())
+    (b) => b.semester === activeSub.semester && (!activeSub.dept || (b.dept || '').toLowerCase() === activeSu(b.dept || '').toLowerCase())
   );
   const selectedBatch = relevantBatches.find((b) => b.id === selectedBatchId) || null;
 

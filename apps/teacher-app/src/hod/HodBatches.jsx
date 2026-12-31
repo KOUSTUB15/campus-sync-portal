@@ -66,7 +66,7 @@ export default function HodBatches() {
       dept: form.dept.trim() || 'General',
       facultyName: fac ? fac.name : 'Unassigned',
       createdBy: currentUser.name,
-      createdAt: editId ? (db.batches.find((b) => b.id === editId)?.createdAt || new Date().toISOString().slice(0, 10)) : new Date().toISOString().slice(0, 10),
+      createdAt: editId ? ((db.batches || []).find((b) => b.id === editId)?.createdAt || new Date().toISOString().slice(0, 10)) : new Date().toISOString().slice(0, 10),
     };
 
     updateDb((prev) => ({
