@@ -22,7 +22,6 @@ import {
   downloadExcelTemplate,
   exportCredentialsToExcel,
 } from '../excelImportEngine.js';
-import { exportDataToExcel } from '../universalExcel.js';
 import { Modal, EmptyState, exportToCSV } from './UI.jsx';
 
 export function ExcelImportModal({ open, onClose, initialMode = 'all' }) {
@@ -571,62 +570,55 @@ export function ExcelImportModal({ open, onClose, initialMode = 'all' }) {
 export function ExcelActionStrip({ mode = 'all', onOpenImport }) {
   const { db, showToast } = useCampusStore();
   const isAll = mode === 'all';
-  const label = isAll ? 'All-in-One Smart Excel Import & Export' : `${ENTITY_META[mode]?.plural || ''} Bulk Excel Import & Export`;
+  const label = isAll ? 'All-in-One Smart Excel Import / Export' : `${ENTITY_META[mode]?.plural || ''} — Excel Import / Export`;
+
+  const buildExportRows = () => {
+    const mapStudent = (s) => ({
+      entityType: 'student',
+      idNumber: s.idNumber || s.usn,
+      memberCode: s.memberCode || '',
+      name: s.name,
+      deptOrUnit: s.dept || '',
+      roleOrSem: s.semester || '',
+      email: s.email || '',
+      password: s.password || '',
+      phone: s.phone || '',
+      facilitySummary: [s.requiresHostel && 'Hostel', s.requiresMess && 'Mess', s.requiresBus && 'Bus'].filter(Boolean).join(', ') || 'Day Scholar',
+      status: 'new',
+    });
+    const mapEmp = (entityType) => (e) => ({
+      entityType,
+      idNumber: e.idNumber || e.id,
+      memberCode: e.memberCode || '',
+      name: e.name,
+      deptOrUnit: entityType === 'worker' ? (e.assignedHostelBlock || e.assignedMessUnit || e.assignedBusRoute || e.assignedAmbulanceNo || 'Campus Ops') : (e.dept || ''),
+      roleOrSem: (e.roles || [e.designation || e.role]).filter(Boolean).join(' + '),
+      email: e.email || '',
+      password: e.password || '',
+      phone: e.phone || '',
+      facilitySummary: entityType === 'worker' ? (e.workerShift || '') : (e.staffCategory || ''),
+      status: 'new',
+    });
+    if (mode === 'student') return (db.students || []).map(mapStudent);
+    if (mode === 'teacher') return (db.teachers || []).map(mapEmp('teacher'));
+    if (mode === 'office') return (db.officeWorkers || []).map(mapEmp('office'));
+    if (mode === 'worker') return (db.collegeWorkers || []).map(mapEmp('worker'));
+    return [
+      ...(db.students || []).map(mapStudent),
+      ...(db.teachers || []).map(mapEmp('teacher')),
+      ...(db.officeWorkers || []).map(mapEmp('office')),
+      ...(db.collegeWorkers || []).map(mapEmp('worker')),
+    ];
+  };
+
+  const exportRows = buildExportRows();
 
   const handleExportExcel = () => {
-    const mapStudent = (s) => ({
-      'Record Type': 'Student',
-      'ID Number': s.idNumber || s.usn,
-      'Member Code': s.memberCode || '',
-      'Name': s.name,
-      'Department': s.dept || '',
-      'Semester': s.semester || '',
-      'Phone': s.phone || '',
-      'Official Email': s.email || '',
-      'Default Password': s.password || '',
-      'Hostel': s.requiresHostel ? `${s.hostelBlock || 'Yes'} ${s.hostelRoomNo || ''}`.trim() : 'No',
-      'Mess': s.requiresMess ? `${s.messUnit || 'Yes'} (${s.mealPreference || ''})` : 'No',
-      'Bus': s.requiresBus ? `${s.busRoute || 'Yes'} ${s.busVehicle || ''}`.trim() : 'No',
-      'Fee Total': s.feeTotal ?? 0,
-      'Fee Paid': s.feePaid ?? 0,
-      'Status': s.isActive === false ? 'Inactive' : 'Active',
-    });
-    const mapEmp = (typeLabel) => (x) => ({
-      'Record Type': typeLabel,
-      'ID Number': x.idNumber || x.id,
-      'Member Code': x.memberCode || '',
-      'Name': x.name,
-      'Department / Unit': x.dept || x.assignedHostelBlock || x.assignedMessUnit || x.assignedBusRoute || '',
-      'Roles / Designation': (x.roles?.length ? x.roles.join(', ') : (x.designation || x.role || '')),
-      'Phone': x.phone || '',
-      'Official Email': x.email || '',
-      'Default Password': x.password || '',
-      'Shift / Category': x.workerShift || x.staffCategory || '',
-      'Actual Pay': x.actualPay ?? '',
-      'Status': x.isActive === false ? 'Inactive' : 'Active',
-    });
-
-    let rows = [];
-    if (mode === 'student') rows = (db.students || []).map(mapStudent);
-    else if (mode === 'teacher') rows = (db.teachers || []).map(mapEmp('Teacher'));
-    else if (mode === 'office') rows = (db.officeWorkers || []).map(mapEmp('Office Worker'));
-    else if (mode === 'worker') rows = (db.collegeWorkers || []).map(mapEmp('College Worker'));
-    else {
-      rows = [
-        ...(db.students || []).map(mapStudent),
-        ...(db.teachers || []).map(mapEmp('Teacher')),
-        ...(db.officeWorkers || []).map(mapEmp('Office Worker')),
-        ...(db.collegeWorkers || []).map(mapEmp('College Worker')),
-      ];
-    }
-
-    if (!rows.length) {
+    if (!exportRows.length) {
       showToast('No records available to export yet.', 'error');
       return;
     }
-    const slug = (db.masterSettings?.institutionCode || 'CAMPUS').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
-    exportDataToExcel(`${slug}-${mode}-directory-${new Date().toISOString().slice(0, 10)}.xlsx`, rows, mode === 'all' ? 'All_Members' : ENTITY_META[mode]?.plural || 'Export');
-    showToast(`Exported ${rows.length} record(s) to Excel (.xlsx)!`);
+    exportCredentialsToExcel(exportRows, db.masterSettings.institutionName || 'Campus');
   };
 
   return (
@@ -638,20 +630,20 @@ export function ExcelActionStrip({ mode = 'all', onOpenImport }) {
             <strong style={{ fontSize: 13.5 }}>{label}</strong>
             <div className="card-sub">
               {isAll
-                ? 'Upload ONE Excel workbook (multi-sheet or combined) to auto-add Students, Teachers & HOD, Office Workers & College Workers with auto-fetched IDs, Codes, Emails & Passwords.'
-                : `Download the Required Format (.xlsx), import any ${ENTITY_META[mode]?.label} Excel/CSV sheet, or export current records to Excel.`}
+                ? 'Download Required Format, import ONE Excel workbook to auto-add Students, Teachers & HOD, Office & College Workers with auto-generated credentials, or export all to Excel.'
+                : `Download the Required Format (.xlsx), import any ${ENTITY_META[mode]?.label} Excel/CSV sheet (auto-fetches ID, Code, Email & Password), or export to Excel.`}
             </div>
           </div>
         </div>
-        <div className="row" style={{ flexShrink: 0 }}>
+        <div className="row" style={{ flexShrink: 0, gap: 6 }}>
           <button type="button" className="btn btn-sm" onClick={() => downloadExcelTemplate(mode, db)}>
-            <Download size={13} /> {isAll ? 'All-in-One Required Format (.xlsx)' : 'Required Format (.xlsx)'}
+            <Download size={13} /> Required Format (.xlsx)
           </button>
           <button type="button" className="btn btn-sm btn-primary" onClick={() => onOpenImport(mode)}>
             <Upload size={13} /> {isAll ? 'All-in-One Import Excel' : 'Import Excel'}
           </button>
-          <button type="button" className="btn btn-sm" onClick={handleExportExcel}>
-            <FileSpreadsheet size={13} /> Export Excel
+          <button type="button" className="btn btn-sm" disabled={!exportRows.length} onClick={handleExportExcel}>
+            <FileSpreadsheet size={13} /> Export Excel ({exportRows.length})
           </button>
         </div>
       </div>

@@ -193,7 +193,7 @@ const getTabsForEntity = (entityType) => [
 ];
 
 export function EmployeeDetailsForm({ entityType, editingRecord, onSaved, onCancelEdit }) {
-  const { db, updateDb, portalRole, showToast } = useCampusStore();
+  const { db, updateDb, showToast, portalRole } = useCampusStore();
   const canCustomize = portalRole === 'master';
   const terms = getTerminology(db);
   const serviceOpts = getServiceOptions(db);
@@ -523,7 +523,7 @@ export function EmployeeDetailsForm({ entityType, editingRecord, onSaved, onCanc
                   <div className="field">
                     <label>Title</label>
                     <select className="select" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })}>
-                      {facOpts.titles.map((t) => <option key={t} value={t}>{t}</option>)}
+                      <option>MR.</option><option>MS.</option><option>MRS.</option><option>DR.</option><option>PROF.</option>
                     </select>
                   </div>
                   <div className="field"><label>First Name *</label><input className="input" value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} required /></div>
@@ -537,7 +537,7 @@ export function EmployeeDetailsForm({ entityType, editingRecord, onSaved, onCanc
                   <div className="field">
                     <label>Gender</label>
                     <select className="select" value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value })}>
-                      {facOpts.genders.map((g) => <option key={g} value={g}>{g}</option>)}
+                      <option>Male</option><option>Female</option><option>Other</option>
                     </select>
                   </div>
                   <div className="field"><label>Qualification</label><input className="input" placeholder="e.g. M.Tech / B.Com / 12th / Heavy Vehicle License" value={form.qualification} onChange={(e) => setForm({ ...form, qualification: e.target.value })} /></div>
@@ -603,17 +603,17 @@ export function EmployeeDetailsForm({ entityType, editingRecord, onSaved, onCanc
                       })}
                     </div>
                     {canCustomize && (
-                      <div className="custom-input-row" style={{ maxWidth: 420 }}>
-                        <input
-                          className="input"
-                          placeholder={entityType === 'worker' ? 'Add custom College Worker role (e.g. Night Warden, Electrician)...' : 'Add custom portal role...'}
-                          value={customInputs.inlineRole || ''}
-                          onChange={(e) => setCustomInputs((p) => ({ ...p, inlineRole: e.target.value }))}
-                        />
-                        <button type="button" className="btn btn-sm btn-primary" onClick={addInlinePortalRole}>
-                          <Plus size={13} /> Add Role
-                        </button>
-                      </div>
+                    <div className="custom-input-row" style={{ maxWidth: 420 }}>
+                      <input
+                        className="input"
+                        placeholder={entityType === 'worker' ? 'Add custom College Worker role (e.g. Night Warden, Electrician)...' : 'Add custom portal role...'}
+                        value={customInputs.inlineRole || ''}
+                        onChange={(e) => setCustomInputs((p) => ({ ...p, inlineRole: e.target.value }))}
+                      />
+                      <button type="button" className="btn btn-sm btn-primary" onClick={addInlinePortalRole}>
+                        <Plus size={13} /> Add Role
+                      </button>
+                    </div>
                     )}
                   </div>
 

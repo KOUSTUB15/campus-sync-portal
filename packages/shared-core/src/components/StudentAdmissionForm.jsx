@@ -196,7 +196,7 @@ const TABS = [
 ];
 
 export function StudentAdmissionForm({ editingRecord, onSaved, onCancelEdit }) {
-  const { db, updateDb, portalRole, showToast } = useCampusStore();
+  const { db, updateDb, showToast, portalRole } = useCampusStore();
   const canCustomize = portalRole === 'master';
   const terms = getTerminology(db);
   const admOpts = getAdmissionOptions(db);
@@ -319,7 +319,7 @@ export function StudentAdmissionForm({ editingRecord, onSaved, onCancelEdit }) {
     }
 
     const currentRefId = editingRecord ? editingRecord.usn : finalIdNumber;
-    if (!editingRecord && db.students.some((s) => s.usn.toUpperCase() === finalIdNumber)) {
+    if (!editingRecord && db.students.some((s) => (s.usn || '').toUpperCase() === finalIdNumber)) {
       showToast(`A student with ${terms.idLabel} "${finalIdNumber}" already exists.`, 'error');
       return;
     }

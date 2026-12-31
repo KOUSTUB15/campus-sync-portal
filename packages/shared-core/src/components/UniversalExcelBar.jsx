@@ -1,141 +1,184 @@
-import React, { useState, useRef } from 'react';
-import { FileSpreadsheet, Upload, Download, Sliders, ChevronDown, ChevronUp, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import React, { useState, useMemo, useRef } from 'react';
+import { FileSpreadsheet, Upload, Download, CheckCircle2, AlertTriangle, Sliders, ChevronDown, ChevronUp } from 'lucide-react';
 import { useCampusStore } from '../StoreContext.jsx';
 import {
-  exportDataToExcel,
-  downloadGenericExcelTemplate,
-  parseGenericExcelFile,
-} from '../universalExcel.js';
+  getUniversalSchemas,
+  downloadUniversalTemplate,
+  exportUniversalExcel,
+  parseUniversalExcel,
+} from '../universalExcelEngine.js';
 import { Modal } from './UI.jsx';
 
 /**
- * Reusable Excel Action Bar for ANY section across all portals:
- * - Required Format (.xlsx) button
- * - Import Excel (.xlsx / .csv) button with drag-and-drop, column mapper & preview
- * - Export Excel (.xlsx) button
+ * Drop-in toolbar for ANY section across the portals providing:
+ * 1. Required Format (.xlsx) button
+ * 2. Import Excel (.xlsx / .csv) modal with live preview & column mapper
+ * 3. Export Excel (.xlsx) button
  */
 export function UniversalExcelBar({
-  title = 'Excel Import / Export',
-  fileBaseName = 'Campus-Data',
-  sheetName = 'Data',
-  columns = [],
-  sampleRows = [],
-  exportRows = [],
-  onImportRows,
+  datasetKey,
+  label = '',
+  customExportRows = null,
+  onAfterImport = null,
   compact = false,
 }) {
-  const { showToast } = useCampusStore();
-  const fileRef = useRef(null);
+  const { db, updateDb, showToast } = useCampusStore();
+  const schemas = useMemo(() => getUniversalSchemas(db), [db]);
+  const schema = schemas[datasetKey];
 
   const [open, setOpen] = useState(false);
   const [parsed, setParsed] = useState(null);
   const [colMap, setColMap] = useState({});
   const [showMapper, setShowMapper] = useState(false);
+  const [dupMode, setDupMode] = useState('skip'); // skip | replace
+  const [error, setError] = useState('');
   const [dragOver, setDragOver] = useState(false);
-  const [err, setErr] = useState('');
+  const fileRef = useRef(null);
+
+  if (!schema) return null;
+
+  const existingRecords = Array.isArray(customExportRows) ? customExportRows : (db?.[schema.dbField] || []);
 
   const handleFile = async (file) => {
     if (!file) return;
-    setErr('');
+    setError('');
     try {
-      const res = await parseGenericExcelFile(file, columns);
-      if (!res.rawRows.length) {
-        setErr('No data rows found. Make sure Row 1 has headers and Row 2+ has records.');
-        setParsed(null);
-        return;
-      }
+      const res = await parseUniversalExcel(file, datasetKey, db);
       setParsed(res);
       setColMap(res.autoMap);
-    } catch (e) {
-      setErr(`Failed to read file: ${e.message}`);
+    } catch (err) {
+      setError(err.message);
       setParsed(null);
     }
   };
 
-  const mappedRows = (() => {
+  const previewRows = useMemo(() => {
     if (!parsed?.rawRows?.length) return [];
+    const existingKeys = new Set((db?.[schema.dbField] || []).map((rec) => schema.dedupeKey(rec)));
+    const batchKeys = new Set();
+
     return parsed.rawRows.map((raw, idx) => {
-      const rec = {};
-      Object.entries(colMap).forEach(([excelCol, fieldKey]) => {
-        if (fieldKey && fieldKey !== '__ignore__') {
-          rec[fieldKey] = raw[excelCol] ?? '';
-        }
+      const mapped = {};
+      Object.entries(colMap).forEach(([excelCol, field]) => {
+        if (!field || field === '__ignore__') return;
+        mapped[field] = raw[excelCol];
       });
-      const missingReq = columns.filter((c) => c.required && !String(rec[c.key] ?? '').trim());
-      return { _rowNo: idx + 1, _valid: missingReq.length === 0, _missing: missingReq.map((m) => m.label), ...rec };
+
+      const missingReq = schema.columns.filter((c) => c.required && !String(mapped[c.field] ?? '').trim());
+      if (missingReq.length > 0) {
+        return {
+          idx: idx + 1,
+          status: 'error',
+          reason: `Missing ${missingReq.map((c) => c.header).join(', ')}`,
+          record: null,
+        };
+      }
+
+      const record = schema.buildRecord(mapped, db);
+      const dk = schema.dedupeKey(record);
+      const isDup = existingKeys.has(dk) || batchKeys.has(dk);
+      batchKeys.add(dk);
+
+      if (isDup && dupMode === 'skip') {
+        return { idx: idx + 1, status: 'skip', reason: 'Duplicate entry', record };
+      }
+      return { idx: idx + 1, status: isDup ? 'update' : 'new', reason: isDup ? 'Will update existing' : 'Ready', record };
     });
-  })();
+  }, [parsed, colMap, db, schema, dupMode]);
 
-  const validRows = mappedRows.filter((r) => r._valid);
+  const readyRows = previewRows.filter((r) => r.status === 'new' || r.status === 'update');
 
-  const confirmImport = () => {
-    if (!validRows.length) {
-      showToast('No valid rows to import.', 'error');
+  const handleConfirmImport = () => {
+    if (!readyRows.length) {
+      showToast('No valid rows ready to import.', 'error');
       return;
     }
-    const cleanRows = validRows.map(({ _rowNo, _valid, _missing, ...rest }) => rest);
-    onImportRows?.(cleanRows);
-    setParsed(null);
+    updateDb((prev) => {
+      let arr = [...(prev[schema.dbField] || [])];
+      const existingByKey = new Map(arr.map((rec, i) => [schema.dedupeKey(rec), i]));
+
+      readyRows.forEach(({ record }) => {
+        const dk = schema.dedupeKey(record);
+        if (existingByKey.has(dk)) {
+          const pos = existingByKey.get(dk);
+          arr[pos] = { ...arr[pos], ...record, id: arr[pos].id };
+        } else {
+          arr = [record, ...arr];
+        }
+      });
+
+      // Keep finance student feePaid updated if importing financeRecords
+      let nextStudents = prev.students;
+      if (schema.dbField === 'financeRecords') {
+        readyRows.forEach(({ record }) => {
+          if (record.type === 'Fee Receipt' && record.usnOrId) {
+            nextStudents = nextStudents.map((s) =>
+              (s.usn || '').toUpperCase() === record.usnOrId.toUpperCase()
+                ? { ...s, feePaid: (Number(s.feePaid) || 0) + (Number(record.amount) || 0) }
+                : s
+            );
+          }
+        });
+      }
+
+      return { ...prev, [schema.dbField]: arr, students: nextStudents };
+    }, `Imported ${readyRows.length} ${schema.title} record(s) from Excel!`);
+
+    if (onAfterImport) onAfterImport(readyRows.map((r) => r.record));
     setOpen(false);
+    setParsed(null);
+    setError('');
   };
 
   const handleExport = () => {
-    if (!exportRows || !exportRows.length) {
-      showToast('No records available to export yet.', 'error');
-      return;
-    }
-    exportDataToExcel(`${fileBaseName}-${new Date().toISOString().slice(0, 10)}.xlsx`, exportRows, sheetName);
-    showToast(`Exported ${exportRows.length} row(s) to Excel (.xlsx)!`);
+    const ok = exportUniversalExcel(datasetKey, db, customExportRows);
+    if (!ok) showToast(`No ${schema.title} records to export yet.`, 'error');
   };
 
   return (
     <>
       {compact ? (
         <div className="row" style={{ gap: 6 }}>
-          <button type="button" className="btn btn-sm" onClick={() => downloadGenericExcelTemplate(fileBaseName, sheetName, columns, sampleRows)}>
-            <Download size={13} /> Required Format (.xlsx)
+          <button type="button" className="btn btn-sm" onClick={() => downloadUniversalTemplate(datasetKey, db)} title="Download Required Excel Format">
+            <Download size={13} /> Required Format
           </button>
-          {onImportRows && (
-            <button type="button" className="btn btn-sm btn-primary" onClick={() => { setParsed(null); setErr(''); setOpen(true); }}>
-              <Upload size={13} /> Import Excel
-            </button>
-          )}
-          <button type="button" className="btn btn-sm" disabled={!exportRows?.length} onClick={handleExport}>
-            <FileSpreadsheet size={13} /> Export Excel
+          <button type="button" className="btn btn-sm btn-primary" onClick={() => { setOpen(true); setParsed(null); setError(''); }}>
+            <Upload size={13} /> Import Excel
+          </button>
+          <button type="button" className="btn btn-sm" disabled={!existingRecords.length} onClick={handleExport}>
+            <FileSpreadsheet size={13} /> Export Excel ({existingRecords.length})
           </button>
         </div>
       ) : (
         <div className="card excel-strip">
           <div className="row" style={{ justifyContent: 'space-between', gap: 10 }}>
-            <div className="row" style={{ gap: 9 }}>
+            <div className="row" style={{ gap: 9, minWidth: 0 }}>
               <FileSpreadsheet size={17} color="var(--accent)" />
-              <div>
-                <strong style={{ fontSize: 13 }}>{title}</strong>
-                <div className="card-sub">Download the Required Format (.xlsx), upload any Excel/CSV sheet to bulk-add, or export current data to Excel.</div>
+              <div style={{ minWidth: 0 }}>
+                <strong style={{ fontSize: 13.5 }}>{label || `${schema.title} — Excel Import / Export`}</strong>
+                <div className="card-sub">Download the required .xlsx format template, bulk import any Excel/CSV sheet, or export current records to Excel.</div>
               </div>
             </div>
-            <div className="row" style={{ flexShrink: 0 }}>
-              <button type="button" className="btn btn-sm" onClick={() => downloadGenericExcelTemplate(fileBaseName, sheetName, columns, sampleRows)}>
+            <div className="row" style={{ flexShrink: 0, gap: 6 }}>
+              <button type="button" className="btn btn-sm" onClick={() => downloadUniversalTemplate(datasetKey, db)}>
                 <Download size={13} /> Required Format (.xlsx)
               </button>
-              {onImportRows && (
-                <button type="button" className="btn btn-sm btn-primary" onClick={() => { setParsed(null); setErr(''); setOpen(true); }}>
-                  <Upload size={13} /> Import Excel
-                </button>
-              )}
-              <button type="button" className="btn btn-sm" disabled={!exportRows?.length} onClick={handleExport}>
-                <FileSpreadsheet size={13} /> Export Excel ({exportRows?.length || 0})
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => { setOpen(true); setParsed(null); setError(''); }}>
+                <Upload size={13} /> Import Excel
+              </button>
+              <button type="button" className="btn btn-sm" disabled={!existingRecords.length} onClick={handleExport}>
+                <FileSpreadsheet size={13} /> Export Excel ({existingRecords.length})
               </button>
             </div>
           </div>
         </div>
       )}
 
-      <Modal open={open} onClose={() => setOpen(false)} title={`${title} — Import Excel (.xlsx / .csv)`} boxClassName="modal-box-wide">
+      <Modal open={open} onClose={() => setOpen(false)} title={`Import Excel — ${schema.title}`} boxClassName="modal-box-wide">
         <div className="stack">
           <div className="row" style={{ justifyContent: 'space-between' }}>
-            <span className="card-sub">Upload our Required Format or any existing Excel/CSV sheet — columns auto-map and can be adjusted below.</span>
-            <button type="button" className="btn btn-sm btn-success" onClick={() => downloadGenericExcelTemplate(fileBaseName, sheetName, columns, sampleRows)}>
+            <span className="card-sub">Required columns: <strong>{schema.columns.filter((c) => c.required).map((c) => c.header).join(', ')}</strong></span>
+            <button type="button" className="btn btn-sm btn-success" onClick={() => downloadUniversalTemplate(datasetKey, db)}>
               <Download size={13} /> Download Required Format (.xlsx)
             </button>
           </div>
@@ -152,9 +195,9 @@ export function UniversalExcelBar({
             }}
             onClick={() => fileRef.current?.click()}
           >
-            <FileSpreadsheet size={24} color="var(--accent)" />
+            <FileSpreadsheet size={26} color="var(--accent)" />
             <strong>{parsed ? `Loaded: ${parsed.fileName} (${parsed.rawRows.length} rows)` : 'Click to Browse or Drag & Drop Excel / CSV File'}</strong>
-            <span className="card-sub">Supports .xlsx, .xls, .csv, .ods</span>
+            <div className="card-sub">Supports .xlsx, .xls, .csv, .ods</div>
             <input
               ref={fileRef}
               type="file"
@@ -168,24 +211,29 @@ export function UniversalExcelBar({
             />
           </div>
 
-          {err && (
+          {error && (
             <div className="alert-panel alert-danger">
-              <div className="row"><AlertTriangle size={15} /><span>{err}</span></div>
+              <div className="row"><AlertTriangle size={15} /><span>{error}</span></div>
             </div>
           )}
 
-          {parsed && mappedRows.length > 0 && (
+          {parsed && previewRows.length > 0 && (
             <div className="stack">
               <div className="row" style={{ justifyContent: 'space-between' }}>
                 <div className="row">
-                  <span className="badge badge-success">Valid: {validRows.length}</span>
-                  {mappedRows.length - validRows.length > 0 && (
-                    <span className="badge badge-danger">Missing Required: {mappedRows.length - validRows.length}</span>
-                  )}
+                  <span className="badge badge-success">Ready: {readyRows.length}</span>
+                  <span className="badge badge-warning">Skip: {previewRows.filter((r) => r.status === 'skip').length}</span>
+                  <span className="badge badge-danger">Error: {previewRows.filter((r) => r.status === 'error').length}</span>
                 </div>
-                <button type="button" className="btn btn-sm" onClick={() => setShowMapper((p) => !p)}>
-                  <Sliders size={13} /> Column Mapper {showMapper ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-                </button>
+                <div className="row">
+                  <select className="select" style={{ width: 170, padding: '5px 8px', fontSize: 12 }} value={dupMode} onChange={(e) => setDupMode(e.target.value)}>
+                    <option value="skip">Duplicates: Skip</option>
+                    <option value="replace">Duplicates: Update</option>
+                  </select>
+                  <button type="button" className="btn btn-sm" onClick={() => setShowMapper((p) => !p)}>
+                    <Sliders size={13} /> Map Columns {showMapper ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                  </button>
+                </div>
               </div>
 
               {showMapper && (
@@ -200,7 +248,7 @@ export function UniversalExcelBar({
                         onChange={(e) => setColMap((p) => ({ ...p, [h]: e.target.value }))}
                       >
                         <option value="__ignore__">— Ignore —</option>
-                        {columns.map((c) => <option key={c.key} value={c.key}>{c.label}{c.required ? ' *' : ''}</option>)}
+                        {schema.columns.map((c) => <option key={c.field} value={c.field}>{c.header}</option>)}
                       </select>
                     </div>
                   ))}
@@ -212,19 +260,27 @@ export function UniversalExcelBar({
                   <thead>
                     <tr>
                       <th>#</th>
-                      {columns.slice(0, 6).map((c) => <th key={c.key}>{c.label}</th>)}
+                      {schema.columns.slice(0, 5).map((c) => <th key={c.field}>{c.header}</th>)}
                       <th>Status</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {mappedRows.slice(0, 100).map((r) => (
-                      <tr key={r._rowNo}>
-                        <td>{r._rowNo}</td>
-                        {columns.slice(0, 6).map((c) => <td key={c.key}>{r[c.key] || '—'}</td>)}
+                    {previewRows.slice(0, 60).map((r) => (
+                      <tr key={r.idx}>
+                        <td>{r.idx}</td>
+                        {schema.columns.slice(0, 5).map((c) => {
+                          let val = r.record?.[c.field];
+                          if (c.field === 'facultyRef') val = r.record?.facultyName;
+                          if (c.field === 'subjectCode') val = r.record?.subjectName;
+                          if (c.field === 'invigilator') val = r.record?.invigilatorName;
+                          if (Array.isArray(val)) val = val.join(', ');
+                          return <td key={c.field}>{val ?? '—'}</td>;
+                        })}
                         <td>
-                          {r._valid
-                            ? <span className="badge badge-success"><CheckCircle2 size={11} /> Ready</span>
-                            : <span className="badge badge-danger">Missing: {r._missing.join(', ')}</span>}
+                          <span className={`badge ${r.status === 'new' ? 'badge-success' : r.status === 'update' ? 'badge-info' : r.status === 'skip' ? 'badge-warning' : 'badge-danger'}`}>
+                            {r.status}
+                          </span>
+                          {r.status !== 'new' && <div className="card-sub" style={{ fontSize: 11 }}>{r.reason}</div>}
                         </td>
                       </tr>
                     ))}
@@ -233,9 +289,9 @@ export function UniversalExcelBar({
               </div>
 
               <div className="row" style={{ justifyContent: 'flex-end' }}>
-                <button type="button" className="btn" onClick={() => setParsed(null)}>Clear</button>
-                <button type="button" className="btn btn-primary" disabled={!validRows.length} onClick={confirmImport}>
-                  <Upload size={14} /> Import {validRows.length} Record(s)
+                <button type="button" className="btn" onClick={() => setOpen(false)}>Cancel</button>
+                <button type="button" className="btn btn-primary" disabled={!readyRows.length} onClick={handleConfirmImport}>
+                  <CheckCircle2 size={14} /> Confirm Import ({readyRows.length})
                 </button>
               </div>
             </div>

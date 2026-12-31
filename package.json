@@ -22,8 +22,7 @@
     "dev:worker": "npm --workspace=apps/worker-app run dev",
     "dev": "concurrently -n SYNC,FOUNDER,MASTER,COLLEGE,TEACHER,STUDENT,WORKER -c gray,white,magenta,blue,cyan,green,yellow \"npm run sync:server\" \"npm run dev:founder\" \"npm run dev:master\" \"npm run dev:college\" \"npm run dev:teacher\" \"npm run dev:student\" \"npm run dev:worker\"",
     "build:all": "node scripts/build-all.mjs",
-    "serve:all": "node scripts/serve-unified.mjs",
-    "test": "node scripts/verify-portals.mjs"
+    "serve:all": "node scripts/serve-unified.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"
